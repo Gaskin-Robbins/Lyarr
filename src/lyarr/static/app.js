@@ -122,7 +122,7 @@ const busy = (state) => ["queued", "analyzing", "compiling"].includes(state.stat
 
 async function show(state, fresh) {
   const needsCast = fresh || current?.id !== state.id || !current.cast || current.status === "analyzing"
-    || current.status === "queued" && !$("cast").children.length;
+    || !$("cast").children.length;
   if (fresh) {
     stopPreview();
     if (compileFeedback !== state.id) compileFeedback = null;
@@ -151,8 +151,17 @@ async function show(state, fresh) {
     $("files").replaceChildren(...state.files.map((name) => el("li", {}, outputLink(state.id, name))));
   }
   $("review").hidden = needsCast || !state.cast || state.status === "analyzing";
-  if (!state.cast) $("cast").replaceChildren();
-  else if (needsCast) await renderReview(state);
+  if (needsCast || !state.cast) {
+    $("cast").replaceChildren();
+    $("chapters").replaceChildren();
+    if (state.cast) {
+      try {
+        await renderReview(state);
+      } catch (error) {
+        if (current === state) throw error;
+      }
+    }
+  }
   if (current !== state) return;
   $("review").hidden = !state.cast || state.status === "analyzing";
   updateReviewControls();
@@ -277,6 +286,7 @@ function voiceControl(character, state, voices) {
   const node = el("div", { className: "voice" }, select, number, listen);
   let saved = [select.value, number.value];
   const save = guard(async () => {
+    if (current?.id !== state.id || !node.isConnected) return;
     sync();
     if (select.value === saved[0] && number.value === saved[1]) return;
     node.saving = true;

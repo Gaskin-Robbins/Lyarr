@@ -159,6 +159,42 @@ def test_review_and_compile_in_browser(page, settings):
     expect(metadata).to_have_count(0)
 
 
+def test_failed_voice_list_does_not_keep_previous_book_controls(page):
+    epub = SAMPLE.read_bytes()
+    library = page.locator("#library")
+    choice = page.get_by_label("Voice for Pip")
+    for count, name in enumerate(("first", "second"), 1):
+        upload(page, f"{name}.epub", epub)
+        expect(library.get_by_text("Uploads · Ready for review", exact=False)).to_have_count(count)
+        expect(choice).to_be_visible()
+
+    api = f"{page.url}api"
+    projects = {book["name"]: book["id"] for book in page.request.get(f"{api}/library").json()}
+    search = page.get_by_role("searchbox", name="Search books")
+    open_book = library.locator("button:not(.remove)")
+    search.fill("first")
+    open_book.click()
+    expect(choice).to_be_visible()
+    old_voice = choice.input_value()
+
+    search.fill("second")
+    page.route(re.compile(r"/api/voices\?"), lambda route: route.fulfill(
+        status=503, json={"detail": "Voice service unavailable"},
+    ), times=1)
+    open_book.click()
+    expect(page.get_by_role("alert")).to_have_text("Voice service unavailable")
+    expect(page.locator("#cast tr")).to_have_count(0)
+    expect(page.locator("#chapters li")).to_have_count(0)
+    expect(choice).to_have_count(0)
+
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    expect(choice).to_be_visible()
+    with page.expect_response(f"**/api/projects/{projects['second']}/voices") as saved:
+        choice.select_option("en_US-kathleen-low")
+    assert saved.value.ok
+    assert page.request.get(f"{api}/projects/{projects['first']}").json()["voices"]["Pip"] == old_voice
+
+
 def test_browser_errors_and_upload_removal(page):
     error = page.get_by_role("alert")
     with page.expect_response("**/api/library"):
