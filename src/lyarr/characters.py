@@ -24,15 +24,17 @@ _VERBS = (
 )
 _VERB = rf"(?:{_VERBS})\b"
 _TITLES = (
-    r"(?:(?:Mr|Mrs|Ms|Dr)\.?|Miss|Doctor|Captain|Professor|Sir|Lady|Lord|Aunt|Uncle|Grandma|Grandpa|Inspector|"
-    r"Sergeant|King|Queen|Prince|Princess|Colonel|Major|Reverend|Father|Mother|Sister|Brother)"
+    r"(?:(?:Mr|Mrs|Ms|Dr|Mme|Mlle)\.?|M\.|Miss|Doctor|Captain|Professor|Sir|Lady|Lord|Aunt|Uncle|Grandma|Grandpa|"
+    r"Inspector|Sergeant|King|Queen|Prince|Princess|Colonel|Major|Reverend|Father|Mother|Sister|Brother|Madame|"
+    r"Mademoiselle|Monsieur|Monseigneur|Comte|Comtesse|Count|Countess|Duke|Duchess|Cardinal)"
 )
+_PARTICLES = {"de", "la", "von", "van"}
 _SAINT = "St."
-_WORD = rf"(?:{re.escape(_SAINT)}|[A-ZÀ-Þ][a-zß-ÿ]+(?:['’\-][A-Za-zß-ÿ]+)*)"
-_PROPER = rf"(?:{_TITLES}\s+)?{_WORD}(?:\s+{_WORD}){{0,2}}"
+_WORD = rf"(?:{re.escape(_SAINT)}|(?:[Dd]['’])?[A-ZÀ-Þ][a-zß-ÿ]+(?:['’\-][A-Za-zß-ÿ]+)*)"
+_PROPER = rf"(?:{_TITLES}\s+(?:(?:de|von|van)\s+(?:la\s+)?)?)?{_WORD}(?:\s+{_WORD}){{0,2}}"
 _ROLES = (
     "man|woman|boy|girl|captain|doctor|professor|mother|father|sister|brother|aunt|uncle|grandmother|"
-    "grandfather|stranger|guard|soldier|driver|king|queen|child|clerk|officer|keeper|innkeeper|librarian"
+    "grandfather|stranger|guard|soldier|driver|king|queen|child|clerk|officer|keeper|innkeeper|librarian|cardinal"
 )
 _ROLE = rf"(?:[Tt]he|[Hh]er|[Hh]is|[Mm]y|[Aa]n?)\s+(?:(?:old|young|little|tall)\s+)?(?:{_ROLES})\b"
 _NAME = rf"(?:{_ROLE}|{_PROPER})"
@@ -48,16 +50,24 @@ _NOT_NAMES = {
     "lordship", "majesty", "highness", "excellency", "madam", "sir", "however", "moreover", "therefore", "meanwhile",
     "indeed", "already", "always", "never", "though", "although", "because", "since", "while", "until", "unless",
     "without", "within", "through", "between", "among", "against", "upon", "into", "over", "under", "above", "below",
-    "behind", "during", "except", "despite", "dear", "poor", "good", "great",
+    "behind", "during", "except", "despite", "dear", "poor", "good", "great", "these", "those", "many", "eminence",
 }
 _PLACE_WORDS = {
     "street", "road", "square", "avenue", "terrace", "gardens", "hotel", "inn", "station", "college", "school", "club",
     "office", "room", "county", "shire", "island", "harbour", "harbor",
 }
-_FEMALE_TITLES = {"mrs", "ms", "miss", "lady", "aunt", "grandma", "queen", "princess", "mother", "sister"}
-_MALE_TITLES = {"mr", "sir", "lord", "uncle", "grandpa", "king", "prince", "father", "brother"}
+_FEMALE_TITLES = {
+    "mrs", "ms", "miss", "lady", "aunt", "grandma", "queen", "princess", "mother", "sister", "madame", "mademoiselle",
+    "mme", "mlle", "comtesse", "countess", "duchess",
+}
+_MALE_TITLES = {
+    "mr", "sir", "lord", "uncle", "grandpa", "king", "prince", "father", "brother", "m", "monsieur", "monseigneur",
+    "comte", "count", "duke", "cardinal", "colonel",
+}
+_MARRIED = {"mrs", "madame", "mme"}
+_UNMARRIED = {"miss", "mademoiselle", "mlle"}
 _FEMALE_ROLES = {"woman", "girl", "mother", "sister", "aunt", "grandmother", "queen"}
-_MALE_ROLES = {"man", "boy", "father", "brother", "uncle", "grandfather", "king"}
+_MALE_ROLES = {"man", "boy", "father", "brother", "uncle", "grandfather", "king", "cardinal"}
 
 # The tag directly after a quote ("...," said Ann / Ann said / she said).
 _AFTER = re.compile(
@@ -116,7 +126,7 @@ def split_quotes(paragraph: str, style: str) -> tuple[list[tuple[bool, str]], bo
 
 
 def _clean_name(name: str) -> str:
-    name = " ".join(name.split())
+    name = re.sub(r"\bD(?=['’][A-Z])", "d", " ".join(name.split()))
     if re.fullmatch(_ROLE, name):
         return "the " + name.split(None, 1)[1]
     words = name.split()
@@ -124,7 +134,7 @@ def _clean_name(name: str) -> str:
         words.pop(0)
     while words and words[-1].lower() in _NOT_NAMES:
         words.pop()
-    if not words:
+    if not words or words[-1].endswith(("’s", "'s")):
         return ""
     cleaned = " ".join(words)
     if words[-1].lower().rstrip(".") in _PLACE_WORDS and not _title(cleaned):
@@ -157,8 +167,28 @@ def _full_forms(chapters: list[Chapter], names: set[str]) -> set[str]:
                 name = _clean_name(match[0])
                 words = [w for w in name.split() if not re.fullmatch(_TITLES, w)]
                 titled = len(words) < len(name.split())
+                words = [w for w in words if w not in _PARTICLES]
                 if len(words) > 1 and set(words) & names and (titled or words[0] in names):
                     found.add(name)
+    return found
+
+
+def _form(name: str) -> str:
+    """Regex for a name, matching "D’Artagnan" at the start of a sentence as "d’Artagnan"."""
+    return re.sub(r"\bd(?=['’])", "[Dd]", re.escape(name))
+
+
+def _titled_genders(chapters: list[Chapter]) -> dict[str, Counter]:
+    """How often each word of a name follows a gendered title, as in "Mr. Wickham"."""
+    found: dict[str, Counter] = defaultdict(Counter)
+    for chapter in chapters:
+        for paragraph in chapter.paragraphs:
+            for match in re.finditer(rf"(?<!\w){_PROPER}", paragraph):
+                words = _clean_name(match[0]).split()
+                if not words or not (gender := _title_gender(words[0])):
+                    continue
+                for word in words[1:]:
+                    found[word][gender] += 1
     return found
 
 
@@ -166,18 +196,18 @@ def _name_pattern(names: set[str]) -> re.Pattern | None:
     forms = set(names)
     for name in names:
         if not name.startswith("the "):
-            forms.update(
-                w for w in name.split() if w != _SAINT and not re.fullmatch(_TITLES, w) and w.lower() not in _NOT_NAMES
-            )
+            forms.update(w for w in name.split() if w != _SAINT and not re.fullmatch(_TITLES, w)
+                         and w.lower() not in _NOT_NAMES | _PARTICLES)
     if not forms:
         return None
-    body = "|".join(sorted((re.escape(f) for f in forms), key=len, reverse=True))
+    body = "|".join(_form(f) for f in sorted(forms, key=len, reverse=True))
     return re.compile(rf"(?<![\w])(?:{body})(?![\w])", re.IGNORECASE if any(f.startswith("the ") for f in forms) else 0)
 
 
 class _Attributor:
-    def __init__(self, names: set[str]):
+    def __init__(self, names: set[str], titled: dict[str, Counter]):
         self.names = names
+        self.titled = titled
         self.pattern = _name_pattern(names)
         self.genders: dict[str, Counter] = defaultdict(Counter)
         self.recent: list[str] = []
@@ -189,6 +219,9 @@ class _Attributor:
             return "female"
         if set(words) & (_MALE_TITLES | (_MALE_ROLES if words[0] == "the" else set())):
             return "male"
+        # A bare surname usually means the man, so "Mrs." outnumbering "Mr." does not make it female.
+        if len(words) == 1 and (counts := self.titled.get(name)):
+            return "male" if counts["male"] * 10 >= counts["female"] else "female"
         votes = self.genders[name]
         if votes["female"] == votes["male"]:
             return ""
@@ -251,7 +284,7 @@ class _Attributor:
         narration = " ".join(text for quote, text in spans if not quote)
         if not narration:
             return ""
-        first = re.split(r"(?<=[.!?])\s+", narration)[0]
+        first = re.split(r"(?<=[.!?])(?<!\bM\.)(?<!Mr\.)(?<!Mrs\.)\s+", narration)[0]
         if match := re.match(r"(He|She)\b", first):
             return self.resolve(match[1])
         if re.match(r"I\b", first):
@@ -275,7 +308,7 @@ class _Attributor:
 def split_book(chapters: list[Chapter]) -> tuple[list[list[Paragraph]], dict[str, str]]:
     """Return paragraphs per chapter with a speaker guess, and the guessed gender of each name."""
     style = quote_style(chapters)
-    attributor = _Attributor(find_names(chapters))
+    attributor = _Attributor(find_names(chapters), _titled_genders(chapters))
     book = []
     for chapter in chapters:
         paragraphs = []
@@ -327,8 +360,20 @@ def _title_gender(name: str) -> str:
 def _core(name: str) -> frozenset[str]:
     if name.lower().startswith("the "):
         return frozenset([name.lower()])
-    words = [w for w in name.split() if not re.fullmatch(_TITLES, w)] or name.split()
+    words = [w for w in name.split() if not re.fullmatch(_TITLES, w) and w not in _PARTICLES] or name.split()
     return frozenset(w.lower() for w in words)
+
+
+def _different_people(name: str, other: str, genders: dict[str, str]) -> bool:
+    title, other_title = _title(name), _title(other)
+    bare = len(_core(name)) == 1
+    if {title, other_title} & _MARRIED and {title, other_title} & _UNMARRIED:
+        return True
+    # A bare surname used for a man is the husband, not the "Madame" or "Mrs." who shares it.
+    if not title and bare and other_title in _MARRIED and genders.get(name) == "male":
+        return True
+    # "Miss Bennet" is the eldest daughter, not "Miss Lydia Bennet".
+    return title in _UNMARRIED and bare and len(_core(other)) > 1 and other.split()[-1].lower() in _core(name)
 
 
 def merge_aliases(names: Counter, genders: dict[str, str]) -> dict[str, str]:
@@ -343,11 +388,9 @@ def merge_aliases(names: Counter, genders: dict[str, str]) -> dict[str, str]:
         matches = []
         for other in canonical:
             other_core = _core(other)
-            if not core <= other_core:
+            if not core <= other_core or _different_people(name, other, genders):
                 continue
             other_title = _title(other)
-            if {title, other_title} == {"mrs", "miss"}:
-                continue
             other_gender = _title_gender(other)
             if not other_gender and (other_title or core != other_core):
                 other_gender = genders.get(other, "")
@@ -393,7 +436,7 @@ def summarize(book: list[list[Paragraph]], genders: dict[str, str]) -> list[dict
         mentions = 0
         if speaker not in (NARRATOR, UNKNOWN):
             forms = {speaker, *aliases, *(w for w in speaker.split() if w != _SAINT and w.lower() in _core(speaker))}
-            pattern = "|".join(sorted(map(re.escape, forms), key=len, reverse=True))
+            pattern = "|".join(map(_form, sorted(forms, key=len, reverse=True)))
             mentions = len(re.findall(rf"(?<!\w)(?:{pattern})(?!\w)", everything))
         display = {NARRATOR: "Narrator", UNKNOWN: "Unattributed lines"}.get(speaker, speaker[0].upper() + speaker[1:])
         gender = "" if speaker in (NARRATOR, UNKNOWN) else (

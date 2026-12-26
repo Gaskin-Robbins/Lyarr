@@ -62,14 +62,22 @@ def _series(epub_book):
         for name in ("calibre:series", "calibre:series_index")
         for value, attrs in _metadata(epub_book, "OPF", name)
     ]
+    entries = [(attrs.get("name") or attrs.get("property"), (attrs.get("content") or value or "").strip(), attrs)
+               for value, attrs in metas]
+
+    def refined(prop):
+        return {attrs.get("refines"): content for key, content, attrs in entries if key == prop}
+
+    types, positions = refined("collection-type"), refined("group-position")
     series = index = ""
-    for value, attrs in metas:
-        key = attrs.get("name") or attrs.get("property")
-        content = (attrs.get("content") or value or "").strip()
-        if key in ("calibre:series", "belongs-to-collection"):
-            series = series or content
-        elif key in ("calibre:series_index", "group-position"):
-            index = index or content
+    for key, content, attrs in entries:
+        if key == "calibre:series":
+            series, index = content, next((c for k, c, _ in entries if k == "calibre:series_index"), "")
+            break
+        # A "set" collection is a reading list such as "100 Greatest Novels", not a series.
+        ref = f"#{attrs['id']}" if "id" in attrs else None
+        if key == "belongs-to-collection" and not series and types.get(ref) != "set":
+            series, index = content, positions.get(ref) or positions.get(None, "")
     return series, re.sub(r"\.0+$", "", index)
 
 

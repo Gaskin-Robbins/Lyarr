@@ -93,7 +93,7 @@ uv run pytest
 uv run ruff check .
 ```
 
-The tests use a fake synthesizer and a fake Ollama, so they need only `ffmpeg`. `LYARR_DOCKER_TEST=1 uv run pytest tests/test_docker.py` also builds the image and runs the Compose example; it needs Docker and downloads a voice from Hugging Face. `examples/make_sample_epub.py` regenerates the sample book.
+The tests use a fake synthesizer and a fake Ollama, so they need only `ffmpeg`. `LYARR_DOCKER_TEST=1 uv run pytest tests/test_docker.py` also builds the image and runs the Compose example; it needs Docker and downloads a voice from Hugging Face. `examples/make_sample_epub.py` regenerates the sample book. To also test against two full novels, download the [public-domain test books](THIRD_PARTY_NOTICES.md#public-domain-test-books) into one folder and run `LYARR_TEST_BOOKS=<folder> uv run pytest tests/test_public_domain_books.py`.
 
 ## License
 
