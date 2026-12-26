@@ -61,6 +61,18 @@ def test_malformed_answer_keeps_offline_guess(monkeypatch, content):
     assert [p.speaker for p in book[0]] == before
 
 
+@pytest.mark.parametrize("quotes,characters", [
+    ('{"id": 1, "speaker": "Tom"}, {"id": Infinity, "speaker": "Ann"}', ""),
+    ('{"id": 1, "speaker": "Tom"}', '{"name": "Tom", "gender": "male"}, null'),
+])
+def test_bad_entry_applies_nothing_from_the_answer(monkeypatch, quotes, characters):
+    fake_ollama(monkeypatch, f'{{"quotes": [{quotes}], "characters": [{characters}]}}')
+    book, genders = small_book()
+    before = [p.speaker for p in book[0]], dict(genders)
+    assert "failed on 1 of 1" in ollama.refine(book, genders, "http://x", "qwen3:8b")
+    assert ([p.speaker for p in book[0]], genders) == before
+
+
 @pytest.mark.parametrize("speaker", [None, 7, ["Ann"]])
 def test_non_string_speaker_is_ignored(monkeypatch, speaker):
     fake_ollama(monkeypatch, json.dumps({"quotes": [{"id": 1, "speaker": speaker}], "characters": []}))

@@ -138,16 +138,21 @@ def refine(
         try:
             prompt = _PROMPT.format(names=", ".join(sorted(known)[:80]) or "none", excerpt=excerpt)
             answer = _ask(url, model, prompt, timeout)
+            # Read the whole answer before applying any of it, so a bad entry leaves the passage untouched.
+            speakers, found = {}, {}
             for item in answer.get("quotes", []):
                 position = int(item["id"]) - 1
                 if 0 <= position < len(targets) and (speaker := _accept(item["speaker"], text)):
-                    chapter[targets[position]].speaker = speaker
-                    if speaker != NARRATOR:
-                        known.add(speaker)
+                    speakers[targets[position]] = speaker
             for item in answer.get("characters", []):
                 name = _accept(item["name"], text)
                 if name and item.get("gender") in ("male", "female"):
-                    genders[name] = item["gender"]
+                    found[name] = item["gender"]
+            for index, speaker in speakers.items():
+                chapter[index].speaker = speaker
+                if speaker != NARRATOR:
+                    known.add(speaker)
+            genders.update(found)
             consecutive = 0
             answered()
         except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError, OverflowError,
