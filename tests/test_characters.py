@@ -92,6 +92,20 @@ def test_lookahead_does_not_treat_a_letter_as_a_dialogue_turn():
     assert [p.speaker for p in paragraphs if p.has_quote] == [UNKNOWN, UNKNOWN, "Ann", "Tom"]
 
 
+def test_address_in_a_letter_does_not_attribute_the_next_dialogue_line():
+    for letter in [
+        ["“Dear Tom, do send news.”"],
+        ["“Dear Tom,", "“I hope to hear from you soon, Tom.”"],
+    ]:
+        paragraphs, _ = cast_of(
+            "The letter read as follows:",
+            *letter,
+            "“Now what?”",
+            "“I’m not sure,” said Tom.",
+        )
+        assert [p.speaker for p in paragraphs if p.has_quote] == [UNKNOWN] * (len(letter) + 1) + ["Tom"]
+
+
 def test_direct_address_expects_a_character_who_has_not_spoken_in_the_exchange():
     paragraphs, _ = cast_of(
         "“Tom, what do you think?” said Ann.",

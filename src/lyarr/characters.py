@@ -361,6 +361,7 @@ def split_book(chapters: list[Chapter]) -> tuple[list[list[Paragraph]], dict[str
         dialogue: list[list[Paragraph]] = []
         turn: list[Paragraph] = []
         continuing = expected = ""
+        written = False
         quiet = 0
         attributor.recent = []
         attributor.last_mentioned = {}
@@ -374,8 +375,9 @@ def split_book(chapters: list[Chapter]) -> tuple[list[list[Paragraph]], dict[str
                 speaker = continuing or next((name for tag in tags if (name := attributor.resolve(tag))), "")
                 speaker = speaker or attributor.action_beat(spans)
                 preceding = paragraphs[-1] if paragraphs and not paragraphs[-1].has_quote else None
-                written = preceding and _WRITTEN_INTRO.search(preceding.narration)
-                if written:
+                if not continuing:
+                    written = bool(preceding and _WRITTEN_INTRO.search(preceding.narration))
+                if written and not continuing:
                     attributor.look_back(dialogue)
                     dialogue = []
                     attributor.recent = []
@@ -386,7 +388,7 @@ def split_book(chapters: list[Chapter]) -> tuple[list[list[Paragraph]], dict[str
                         speaker = beat
                 if speaker and speaker not in (UNKNOWN, NARRATOR) and (gender := attributor.gender(speaker)):
                     attributor.last_mentioned[gender] = speaker
-                addressed = attributor.addressees(spans)
+                addressed = attributor.addressees(spans) if not written else set()
                 if not speaker and expected and expected not in addressed and not attributor.conflicts_with_tags(
                     expected, tags
                 ):
