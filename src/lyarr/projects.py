@@ -1,0 +1,185 @@
+"""Per-book state and the single background worker that analyzes and compiles."""
+
+import hashlib
+import json
+import logging
+import queue
+import shutil
+import threading
+from dataclasses import asdict
+from pathlib import Path
+
+import requests
+
+from . import ollama
+from .book import load_book
+from .characters import split_book, summarize
+from .compile import Cancelled, compile_book
+from .config import Settings
+from .synth import PiperSynth
+from .voices import default_assignments, parse_voice
+
+logger = logging.getLogger(__name__)
+
+BUSY = ("queued", "analyzing", "compiling")
+
+
+def project_id(path: Path) -> str:
+    return hashlib.sha256(str(path.resolve()).encode()).hexdigest()[:16]
+
+
+def analyze(source: Path, settings: Settings, use_ollama: bool, progress=lambda done, total, message: None) -> dict:
+    progress(0, 1, "Reading EPUB")
+    book = load_book(source)
+    progress(0, 1, "Identifying characters")
+    attributed, genders = split_book(book.chapters)
+    notice, method = "", "offline"
+    if use_ollama and settings.ollama_url:
+        notice = ollama.refine(
+            attributed, genders, settings.ollama_url, settings.ollama_model,
+            lambda done, total: progress(done, total, f"Ollama attribution, passage {done + 1}/{total}"),
+        )
+        if "not reachable" not in notice and "not pulled" not in notice:
+            method = f"Ollama ({settings.ollama_model})"
+    cast = summarize(attributed, genders)
+    metadata = asdict(book)
+    del metadata["cover"], metadata["chapters"]
+    return {
+        "book": metadata, "cast": cast, "method": method, "notice": notice,
+        "chapters": [{"idx": c.idx, "title": c.title, "words": sum(len(p.split()) for p in c.paragraphs)}
+                     for c in book.chapters],
+        "paragraphs": {
+            str(chapter.idx): [{"speaker": p.speaker, "spans": p.spans} for p in paragraphs]
+            for chapter, paragraphs in zip(book.chapters, attributed, strict=True)
+        },
+        "voices": default_assignments(cast, book.language),
+    }
+
+
+def trigger_scan(settings: Settings) -> str:
+    if not (settings.abs_url and settings.abs_token and settings.abs_library_id):
+        return ""
+    try:
+        requests.post(
+            f"{settings.abs_url}/api/libraries/{settings.abs_library_id}/scan",
+            headers={"Authorization": f"Bearer {settings.abs_token}"}, timeout=15,
+        ).raise_for_status()
+    except requests.RequestException as exc:
+        logger.warning("Audiobookshelf scan request failed: %s", type(exc).__name__)
+        return "The Audiobookshelf scan request failed; scan the library manually."
+    return "Audiobookshelf library scan started."
+
+
+class Projects:
+    def __init__(self, settings: Settings):
+        self.settings = settings
+        self.root = settings.data / "projects"
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.lock = threading.RLock()
+        self.queue: queue.Queue = queue.Queue()
+        self.cancelled: set[str] = set()
+        for state in self.all():
+            if state["status"] in BUSY:
+                self.update(state["id"], status="error", error="Interrupted by a restart. Run it again.")
+        threading.Thread(target=self._work, daemon=True).start()
+
+    def _path(self, pid: str) -> Path:
+        if not pid.isalnum():
+            raise KeyError(pid)
+        return self.root / pid / "state.json"
+
+    def get(self, pid: str) -> dict:
+        with self.lock:
+            path = self._path(pid)
+            if not path.is_file():
+                raise KeyError(pid)
+            return json.loads(path.read_text(encoding="utf-8"))
+
+    def all(self) -> list[dict]:
+        with self.lock:
+            return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(self.root.glob("*/state.json"))]
+
+    def update(self, pid: str, **changes) -> dict:
+        with self.lock:
+            path = self._path(pid)
+            state = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"id": pid}
+            state.update(changes)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            partial = path.with_suffix(".partial")
+            partial.write_text(json.dumps(state), encoding="utf-8")
+            partial.replace(path)
+            return state
+
+    def _enqueue(self, pid: str, job: tuple, **changes) -> dict:
+        with self.lock:
+            path = self._path(pid)
+            if path.is_file() and self.get(pid)["status"] in BUSY:
+                raise RuntimeError("This book is already being processed")
+            self.cancelled.discard(pid)
+            state = self.update(pid, status="queued", error="", done=0, total=0, message="Waiting", **changes)
+            self.queue.put((pid, *job))
+            return state
+
+    def start_analysis(self, source: Path, use_ollama: bool) -> dict:
+        source = source.resolve()
+        return self._enqueue(project_id(source), ("analyze", use_ollama), source=str(source), name=source.stem,
+                             output="", cast=None, paragraphs=None)
+
+    def start_compile(self, pid: str, voices: dict, chapters: list[int], speed: float, audio_format: str) -> dict:
+        state = self.get(pid)
+        if not state.get("cast"):
+            raise RuntimeError("Analyze the book first")
+        voices = {**state["voices"], **voices}
+        for voice in voices.values():
+            parse_voice(voice)
+        return self._enqueue(pid, ("compile", chapters, speed, audio_format), voices=voices, output="")
+
+    def cancel(self, pid: str) -> None:
+        with self.lock:
+            if self.get(pid)["status"] in BUSY:
+                self.cancelled.add(pid)
+
+    def _work(self) -> None:
+        while True:
+            pid, kind, *args = self.queue.get()
+            try:
+                if pid in self.cancelled:
+                    raise Cancelled
+                if kind == "analyze":
+                    self._analyze(pid, *args)
+                else:
+                    self._compile(pid, *args)
+            except Cancelled:
+                self.update(pid, status="cancelled", message="Cancelled")
+            except Exception as exc:
+                logger.exception("Job %s failed", kind)
+                self.update(pid, status="error", error=str(exc) or type(exc).__name__)
+
+    def _progress(self, pid: str, done: int, total: int, message: str) -> None:
+        if pid in self.cancelled:
+            raise Cancelled
+        self.update(pid, done=done, total=total, message=message)
+
+    def _analyze(self, pid: str, use_ollama: bool) -> None:
+        state = self.update(pid, status="analyzing")
+        result = analyze(Path(state["source"]), self.settings, use_ollama,
+                         lambda *a: self._progress(pid, *a))
+        self.update(pid, status="ready", message="Review the cast and choose voices", **result)
+
+    def _compile(self, pid: str, chapters: list[int], speed: float, audio_format: str) -> None:
+        state = self.update(pid, status="compiling")
+        book = load_book(state["source"])
+        if [c.title for c in book.chapters] != [c["title"] for c in state["chapters"]]:
+            raise ValueError("The EPUB changed since it was analyzed. Analyze it again.")
+        cache = self._path(pid).parent / "segments"
+        target = compile_book(
+            book, {int(k): v for k, v in state["paragraphs"].items()}, state["voices"],
+            PiperSynth(self.settings.voices_dir, book.language), self.settings.output, cache,
+            chapters=chapters, speed=speed, audio_format=audio_format,
+            progress=lambda *a: self.update(pid, done=a[0], total=a[1], message=a[2]),
+            cancelled=lambda: pid in self.cancelled,
+        )
+        shutil.rmtree(cache, ignore_errors=True)
+        note = trigger_scan(self.settings)
+        self.update(pid, status="done", output=str(target), message=f"Audiobook ready. {note}".strip(),
+                    files=sorted(p.name for p in target.iterdir() if not p.name.startswith(".")))

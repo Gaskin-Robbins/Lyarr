@@ -1,0 +1,21 @@
+FROM python:3.12-slim AS deps
+COPY --from=ghcr.io/astral-sh/uv:0.9.21 /uv /usr/local/bin/uv
+WORKDIR /deps
+COPY pyproject.toml uv.lock ./
+RUN uv export --locked --no-dev --no-emit-project -o /tmp/requirements.txt
+
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1 LYARR_LIBRARY=/books LYARR_OUTPUT=/audiobooks LYARR_DATA=/data
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=deps /tmp/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY pyproject.toml README.md ./
+COPY src/ ./src/
+RUN pip install --no-cache-dir --no-deps . && rm -rf /app/build \
+    && useradd --create-home --uid 1000 lyarr \
+    && install -d -o lyarr -g lyarr /data /books /audiobooks
+USER lyarr
+EXPOSE 8756
+HEALTHCHECK CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8756/api/config', timeout=5)"]
+CMD ["lyarr", "serve", "--host", "0.0.0.0", "--port", "8756"]

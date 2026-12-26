@@ -1,2 +1,87 @@
-# Lyarr
-Chaptarr to Audiobookshelf pipeline converting EPUBs to multi-voice audiobooks with epub_to_audiobook and Piper.
+<p align="center"><img src="src/lyarr/static/harp.svg" alt="Lyarr harp" width="96"></p>
+
+<h1 align="center">Lyarr</h1>
+
+<p align="center">Turn the EPUBs in your Chaptarr library into full-cast audiobooks for Audiobookshelf.</p>
+
+Lyarr reads an EPUB, finds the narrator and characters, and lists them by prominence (how many words each one voices). You review that list, pick a [Piper](https://github.com/OHF-Voice/piper1-gpl) voice for each, and compile. It builds on [p0n1/epub_to_audiobook](https://github.com/p0n1/epub_to_audiobook) for EPUB parsing, Piper voices and M4B packaging.
+
+## Run it locally
+
+You need [uv](https://docs.astral.sh/uv/) and `ffmpeg` on your PATH.
+
+```sh
+uv sync
+LYARR_LIBRARY=/path/to/epubs LYARR_OUTPUT=/path/to/audiobooks uv run lyarr serve
+```
+
+Open <http://127.0.0.1:8756>, then choose a book (or upload one), review the cast, preview voices and press **Compile audiobook**. A voice model is downloaded from Hugging Face the first time it is used.
+
+To try it without your own books, set `LYARR_LIBRARY=examples` and open the bundled sample.
+
+There is also a command line:
+
+```sh
+uv run lyarr cast examples/sample.epub
+uv run lyarr compile examples/sample.epub --voice "Pip=en_US-kathleen-low"
+```
+
+## Docker Compose (`books-comics` stack)
+
+Copy the `lyarr` service and `lyarr-data` volume from [`docker-compose.example.yml`](docker-compose.example.yml) into your stack. Add to the stack's `.env` the same host folders that Chaptarr and Audiobookshelf already use:
+
+```sh
+BOOKS_PATH=D:/media/books
+AUDIOBOOKS_PATH=D:/media/audiobooks
+```
+
+Then `docker compose up -d --build lyarr` and open <http://localhost:8756>.
+
+Lyarr finds books by scanning `/books`, so anything Chaptarr or Book Bounty drops there appears after **Refresh**. It does not call the Chaptarr API. `/books` is mounted read-only; uploads, voice models and job state live in the `lyarr-data` volume.
+
+## Output
+
+```
+/audiobooks/Author/Title/                      (or Author/Series/1 - Title/)
+    Title.m4b          chapter markers and cover (or one tagged MP3 per chapter)
+    cover.jpg
+    metadata.json      title, authors, narrators, series, chapters
+    desc.txt
+    reader.txt
+```
+
+Audiobookshelf picks new folders up through its folder watcher or a library scan. To have Lyarr start the scan, set `LYARR_ABS_URL`, `LYARR_ABS_TOKEN` (an Audiobookshelf API key) and `LYARR_ABS_LIBRARY_ID`. Lyarr replaces only files it made and refuses to write into a folder that already holds other audio.
+
+## Character detection
+
+The default is offline and rule based: speech tags, pronouns, action beats and turn-taking. It works best on conventionally punctuated prose and will misattribute some lines. Lines it cannot place are listed as **Unattributed lines** so you can give them a voice too.
+
+For better attribution, point Lyarr at [Ollama](https://ollama.com):
+
+```sh
+LYARR_OLLAMA_URL=http://localhost:11434 LYARR_OLLAMA_MODEL=qwen3:8b uv run lyarr serve
+```
+
+The model only labels numbered quotes and never rewrites book text. Names that do not occur in the book are ignored, and if Ollama is unreachable or the model is missing Lyarr falls back to the offline result and says so.
+
+## Settings
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `LYARR_DATA` | `~/.lyarr` | Job state, uploads, voice models |
+| `LYARR_LIBRARY` | `$LYARR_DATA/books` | Folder scanned for EPUBs |
+| `LYARR_OUTPUT` | `$LYARR_DATA/audiobooks` | Audiobookshelf library folder |
+| `LYARR_OLLAMA_URL` | unset (off) | Ollama server |
+| `LYARR_OLLAMA_MODEL` | `qwen3:8b` | Ollama model |
+| `LYARR_ABS_URL`, `LYARR_ABS_TOKEN`, `LYARR_ABS_LIBRARY_ID` | unset | Scan Audiobookshelf after compiling |
+
+Lyarr has no authentication. `serve` listens on `127.0.0.1` unless you pass `--host`.
+
+## Development
+
+```sh
+uv run pytest
+uv run ruff check .
+```
+
+The tests use a fake synthesizer and a fake Ollama, so they need only `ffmpeg`. `examples/make_sample_epub.py` regenerates the sample book.

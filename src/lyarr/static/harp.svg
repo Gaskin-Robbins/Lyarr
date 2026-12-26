@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Lyarr harp">
+  <rect width="64" height="64" rx="14" fill="#1f2a44"/>
+  <g stroke="#f6e7b4" stroke-width="1.6" stroke-linecap="round">
+    <path d="M22 17v34M28 20v28M34 21v23M40 19v21M46 15v20"/>
+  </g>
+  <g fill="none" stroke="#e8b84a" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M17 11v43"/>
+    <path d="M17 13c8-3 12 8 21 7 6-.6 9-6 13-10"/>
+    <path d="M51 10c1 18-10 34-34 44"/>
+  </g>
+</svg>
