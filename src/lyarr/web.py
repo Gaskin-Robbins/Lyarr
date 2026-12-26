@@ -14,8 +14,8 @@ from .book import book_identity
 from .compile import safe_name
 from .config import Settings
 from .projects import Projects, project_id
-from .synth import PiperSynth
-from .voices import list_voices
+from .synth import MultiSynth
+from .voices import PROVIDERS, list_voices
 
 STATIC = Path(__file__).parent / "static"
 MAX_UPLOAD = 200 * 1024 * 1024
@@ -95,6 +95,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "library": str(settings.library), "output": str(settings.output),
             "ollama": {"enabled": bool(settings.ollama_url), "model": settings.ollama_model},
+            "tts": {"default_provider": settings.tts_provider, "providers": list(PROVIDERS)},
         }
 
     @app.get("/api/health")
@@ -171,12 +172,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 for s in projects.all()]
 
     @app.get("/api/voices")
-    def voices(language: str = "en-US"):
-        return list_voices(language)
+    def voices(language: str = "en-US", provider: str | None = None):
+        try:
+            return list_voices(language, provider)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
 
     @app.post("/api/voices/preview")
     def preview(request: PreviewRequest):
-        synth = PiperSynth(settings.voices_dir, request.language)
+        synth = MultiSynth(settings.voices_dir, request.language)
         try:
             path = synth.cached(request.text, request.voice, request.speed, settings.data / "previews")
         except ValueError as exc:

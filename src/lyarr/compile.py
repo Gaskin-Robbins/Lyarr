@@ -18,7 +18,7 @@ from audiobook_generator.utils.utils import set_audio_tags
 
 from .book import Book, normalize_cover_mime
 from .characters import NARRATOR, UNKNOWN
-from .synth import SAMPLE_RATE, PiperSynth
+from .synth import SAMPLE_RATE, Synthesizer
 from .voices import parse_voice, voice_label
 
 try:
@@ -205,7 +205,7 @@ def _publish(staged: Path, target: Path) -> None:
 
 
 def compile_book(
-    book: Book, paragraphs: dict[int, list[dict]], voices: dict[str, str], synth: PiperSynth, output_root: Path,
+    book: Book, paragraphs: dict[int, list[dict]], voices: dict[str, str], synth: Synthesizer, output_root: Path,
     cache: Path, *, chapters: list[int] | None = None, speed: float = 1.0, audio_format: str = "m4b",
     progress=lambda done, total, message: None, cancelled=lambda: False,
 ) -> Path:

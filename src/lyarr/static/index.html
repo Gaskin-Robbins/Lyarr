@@ -72,6 +72,10 @@
         <div id="review" hidden>
           <h3>1. Review the cast and choose voices</h3>
           <p class="muted">Ordered by prominence: how many words each one voices.</p>
+          <label class="provider-filter">TTS provider
+            <select id="voice-provider" aria-describedby="provider-help"></select>
+          </label>
+          <p id="provider-help" class="muted">Filter voice choices without changing saved assignments. You can mix providers in one book.</p>
           <table>
             <thead><tr><th>#</th><th>Character</th><th>Prominence</th><th>Voice</th></tr></thead>
             <tbody id="cast"></tbody>

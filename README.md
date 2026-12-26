@@ -4,7 +4,7 @@
 
 <p align="center">Turn the EPUBs in your Chaptarr library into full-cast audiobooks for Audiobookshelf.</p>
 
-Lyarr reads an EPUB, finds the narrator and characters, and lists them by prominence (how many words each one voices). You review that list, pick a [Piper](https://github.com/OHF-Voice/piper1-gpl) voice for each, and compile. It builds on [p0n1/epub_to_audiobook](https://github.com/p0n1/epub_to_audiobook) for EPUB parsing, Piper voices and M4B packaging.
+Lyarr reads an EPUB, finds the narrator and characters, and lists them by prominence (how many words each one voices). You can assign each character a [Piper](https://github.com/OHF-Voice/piper1-gpl) or [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) voice and compile them together. Piper is the default. Lyarr builds on [p0n1/epub_to_audiobook](https://github.com/p0n1/epub_to_audiobook) for EPUB parsing, Piper voices and M4B packaging.
 
 See the [DeepWiki-style guide](docs/DEEPWIKI.md) for the architecture, the pipeline and a code map.
 
@@ -17,7 +17,9 @@ uv sync
 LYARR_LIBRARY=/path/to/epubs LYARR_OUTPUT=/path/to/audiobooks uv run lyarr serve
 ```
 
-Open <http://127.0.0.1:8756>, then choose a book (or upload one), review the cast, preview voices and press **Compile audiobook**. A voice model is downloaded from Hugging Face the first time it is used.
+Open <http://127.0.0.1:8756>, then choose a book (or upload one) and review the cast. Use the **TTS provider** filter to browse voices, choose one per character, and use **▶ Preview** before compiling. Switching the filter does not change saved voices.
+
+Kokoro offers 28 American and British English voices. Piper is the choice for other languages. On first use, Piper downloads the selected voice from Hugging Face; Kokoro downloads the v1.0 ONNX model and voice bundle (~354 MB total) from GitHub Releases. Both reuse the downloaded files under `LYARR_DATA/voices`.
 
 To try it without your own books, set `LYARR_LIBRARY=examples` and open the bundled sample.
 
@@ -25,8 +27,10 @@ There is also a command line:
 
 ```sh
 uv run lyarr cast examples/sample.epub
-uv run lyarr compile examples/sample.epub --voice "Pip=en_US-kathleen-low"
+uv run lyarr compile examples/sample.epub --provider kokoro --voice "Pip=en_US-kathleen-low"
 ```
+
+`--provider` (`piper` or `kokoro`) sets the suggested voices for `cast` or `compile`; it overrides `LYARR_TTS_PROVIDER` for that command. Use `--voice` to override individual assignments (e.g. `--voice "Pip=kokoro:bm_george"`).
 
 ## Docker Compose
 
@@ -46,6 +50,19 @@ Ollama running on a Linux host listens only on `127.0.0.1` by default, which con
 A job that is running when the container restarts is marked as failed; run it again. Finished jobs, uploads and voices are kept in `lyarr-data`.
 
 Lyarr finds books by scanning `/books`, so anything Chaptarr or Book Bounty drops there appears after **Refresh**. It does not call the Chaptarr API. `/books` is mounted read-only; uploads, voice models and job state live in the `lyarr-data` volume.
+
+### Optional NVIDIA acceleration for Kokoro
+
+The default image runs both providers on CPU. To enable Kokoro on a supported NVIDIA GPU, install an NVIDIA driver compatible with CUDA 13 (R580 or newer on Linux) and configure the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) for Docker. Uncomment the NVIDIA device reservation in the Compose example and add to `.env`:
+
+```sh
+LYARR_DOCKER_GPU=1
+LYARR_ONNX_PROVIDER=CUDAExecutionProvider
+# Optional: also use Kokoro for suggested voices on newly analyzed books.
+LYARR_TTS_PROVIDER=kokoro
+```
+
+Re-run the Compose build and start command above. The GPU image substitutes the CUDA-enabled ONNX Runtime and includes its CUDA and cuDNN libraries; Piper still runs on CPU. To go back to CPU, remove the GPU settings and comment out the device reservation, then rebuild.
 
 ## Output
 
@@ -79,6 +96,7 @@ The model only labels numbered quotes and never rewrites book text. Names that d
 | `LYARR_DATA` | `~/.lyarr` | Job state, uploads, voice models |
 | `LYARR_LIBRARY` | `$LYARR_DATA/books` | Folder scanned for EPUBs |
 | `LYARR_OUTPUT` | `$LYARR_DATA/audiobooks` | Audiobookshelf library folder |
+| `LYARR_TTS_PROVIDER` | `piper` | Provider for new suggested voices (`piper` or `kokoro`) |
 | `LYARR_OLLAMA_URL` | unset (off) | Ollama server |
 | `LYARR_OLLAMA_MODEL` | `qwen3:8b` | Ollama model |
 | `LYARR_OLLAMA_TIMEOUT` | `900` | Seconds to wait for each Ollama answer |
@@ -102,4 +120,4 @@ Set `LYARR_TEST_CHROME` if the browser is installed at a different path.
 
 Lyarr's own source code is released under the [MIT License](LICENSE). Its dependencies keep their own licenses, and some are copyleft (EbookLib is AGPL-3.0-or-later, piper-tts is GPL-3.0-or-later), so read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) before you redistribute an install or a container image.
 
-Piper voice models are licensed separately from Lyarr, and several (including the default narrator) restrict commercial or other use. Check the [voice notes](THIRD_PARTY_NOTICES.md#piper-voice-models) before you share or sell the audio. Convert only books you have the right to use.
+Piper voice models are licensed separately from Lyarr, and several (including the default narrator) restrict commercial or other use. The [Kokoro model and voices](THIRD_PARTY_NOTICES.md#kokoro-voice-models) are distributed under Apache-2.0. Check the [Piper voice notes](THIRD_PARTY_NOTICES.md#piper-voice-models) before you share or sell Piper audio. Convert only books you have the right to use.

@@ -4,7 +4,10 @@
 
 services:
   lyarr:
-    build: https://github.com/Gaskin-Robbins/Lyarr.git#main
+    build:
+      context: https://github.com/Gaskin-Robbins/Lyarr.git#main
+      args:
+        GPU: ${LYARR_DOCKER_GPU:-0}
     image: lyarr:latest
     container_name: lyarr
     restart: unless-stopped
@@ -16,6 +19,9 @@ services:
       - ${AUDIOBOOKS_PATH:?set AUDIOBOOKS_PATH}:/audiobooks
       - lyarr-data:/data
     environment:
+      LYARR_TTS_PROVIDER: ${LYARR_TTS_PROVIDER:-piper}
+      # Set to CUDAExecutionProvider together with LYARR_DOCKER_GPU=1 and the device reservation below.
+      ONNX_PROVIDER: ${LYARR_ONNX_PROVIDER:-CPUExecutionProvider}
       # Set LYARR_OLLAMA_URL to an empty value in .env to turn Ollama off.
       LYARR_OLLAMA_URL: ${LYARR_OLLAMA_URL-http://host.docker.internal:11434}
       LYARR_OLLAMA_MODEL: ${LYARR_OLLAMA_MODEL:-qwen3:8b}
@@ -26,6 +32,14 @@ services:
       LYARR_ABS_LIBRARY_ID: ${LYARR_ABS_LIBRARY_ID:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # Optional: expose an NVIDIA GPU to the container for Kokoro.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
 
 volumes:
   lyarr-data:

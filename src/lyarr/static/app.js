@@ -5,6 +5,7 @@ let current = null;
 let timer = null;
 let activePreview;
 let compileFeedback;
+const providerLabels = { piper: "Piper", kokoro: "Kokoro", all: "All providers" };
 const pendingSaves = new Set();
 const statusLabel = { "": "Not analyzed", queued: "Queued", analyzing: "Analyzing",
   ready: "Ready for review", compiling: "Compiling", done: "Done", error: "Error", cancelled: "Cancelled" };
@@ -252,6 +253,7 @@ async function playPreview(button, character, voice, language) {
 function updateReviewControls() {
   const locked = !current || busy(current);
   $("compile").disabled = $("reanalyze").disabled = locked || !!pendingSaves.size;
+  $("voice-provider").disabled = locked || !!pendingSaves.size;
   for (const control of $("cast").querySelectorAll(".voice select, .voice input")) {
     control.disabled = locked || control.closest(".voice").saving;
   }
@@ -261,16 +263,26 @@ function voiceControl(character, state, voices) {
   const chosen = state.voices[character.id];
   const [model, speaker = "0"] = chosen.split("#");
   const select = el("select", { ariaLabel: `Voice for ${character.name}` });
-  const groups = [["Recommended", (v) => v.recommended], ["More voices", (v) => !v.recommended]];
-  for (const [label, test] of groups) {
-    const list = voices.filter(test);
-    if (!list.length) continue;
-    select.append(el("optgroup", { label }, ...list.map((v) => el("option", {
-      value: v.id, textContent: [v.label, v.gender, v.speakers > 1 && `${v.speakers} speakers`]
-        .filter(Boolean).join(" · "),
-    }))));
-  }
-  select.value = model;
+  const filter = (selected) => {
+    const provider = $("voice-provider").value;
+    const matches = (v) => provider === "all" || v.provider === provider;
+    const groups = [
+      ["Current assignment", (v) => v.id === selected && !matches(v)],
+      ["Recommended", (v) => matches(v) && v.recommended],
+      ["More voices", (v) => matches(v) && !v.recommended],
+    ];
+    select.replaceChildren();
+    for (const [label, test] of groups) {
+      const list = voices.filter(test);
+      if (!list.length) continue;
+      select.append(el("optgroup", { label }, ...list.map((v) => el("option", {
+        value: v.id, textContent: [v.label, v.gender, v.speakers > 1 && `${v.speakers} speakers`]
+          .filter(Boolean).join(" · "),
+      }))));
+    }
+    select.value = selected;
+  };
+  filter(model);
   const number = el("input", { type: "number", min: 0, value: speaker, title: "Speaker number",
     ariaLabel: `Speaker number for ${character.name}` });
   const sync = () => {
@@ -296,6 +308,7 @@ function voiceControl(character, state, voices) {
     try {
       await request;
       saved = [select.value, number.value];
+      filter(select.value);
     } catch (error) {
       [select.value, number.value] = saved;
       sync();
@@ -308,9 +321,14 @@ function voiceControl(character, state, voices) {
   });
   select.onchange = number.onchange = save;
   node.dataset.character = character.id;
+  node.filterVoices = () => filter(select.value);
   node.voice = value;
   return node;
 }
+
+$("voice-provider").onchange = () => {
+  for (const node of $("cast").querySelectorAll(".voice")) node.filterVoices();
+};
 
 async function renderReview(state) {
   const voices = await json(`api/voices?language=${encodeURIComponent(state.book.language)}`);
@@ -389,6 +407,11 @@ $("upload").onchange = guard(async () => {
 guard(async () => {
   const config = await json("api/config");
   $("library-path").textContent = config.library;
+  const provider = $("voice-provider");
+  provider.replaceChildren(...[...config.tts.providers, "all"].map((value) => el("option", {
+    value, textContent: providerLabels[value],
+  })));
+  provider.value = config.tts.default_provider;
   if (config.ollama.enabled) {
     $("ollama-row").hidden = false;
     $("ollama-row").querySelector("span").textContent = `Use Ollama (${config.ollama.model}) to identify speakers`;

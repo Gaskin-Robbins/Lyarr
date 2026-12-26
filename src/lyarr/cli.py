@@ -8,7 +8,8 @@ from .book import load_book
 from .compile import compile_book
 from .config import Settings
 from .projects import analyze
-from .synth import PiperSynth
+from .synth import MultiSynth
+from .voices import PROVIDERS
 
 
 def main(argv=None) -> int:
@@ -22,6 +23,7 @@ def main(argv=None) -> int:
     for command in (cast, build):
         command.add_argument("epub", type=Path)
         command.add_argument("--no-ollama", action="store_true")
+        command.add_argument("--provider", choices=PROVIDERS, help="provider for suggested voices")
     build.add_argument("--voice", action="append", default=[], metavar="CHARACTER=VOICE")
     build.add_argument("--format", choices=("m4b", "mp3"), default="m4b")
     build.add_argument("--speed", type=float, default=1.0)
@@ -37,7 +39,7 @@ def main(argv=None) -> int:
         uvicorn.run(create_app(settings), host=args.host, port=args.port)
         return 0
 
-    result = analyze(args.epub, settings, not args.no_ollama)
+    result = analyze(args.epub, settings, not args.no_ollama, provider=args.provider)
     if result["notice"]:
         logging.warning(result["notice"])
     if args.command == "cast":
@@ -56,7 +58,7 @@ def main(argv=None) -> int:
     with tempfile.TemporaryDirectory() as cache:
         target = compile_book(
             book, {int(k): v for k, v in result["paragraphs"].items()}, voices,
-            PiperSynth(settings.voices_dir, book.language), settings.output, Path(cache),
+            MultiSynth(settings.voices_dir, book.language), settings.output, Path(cache),
             speed=args.speed, audio_format=args.format,
         )
     print(target)
