@@ -9,10 +9,12 @@ from conftest import SAMPLE
 from fastapi.testclient import TestClient
 
 from lyarr import ollama
-from lyarr.book import Chapter
+from lyarr.book import Chapter, load_book
 from lyarr.characters import split_book
+from lyarr.compile import STAGING, compile_book
 from lyarr.config import Settings
 from lyarr.projects import Projects, analyze, project_id
+from lyarr.synth import PiperSynth
 from lyarr.web import create_app
 
 not_root = pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="needs POSIX permissions")
@@ -121,6 +123,24 @@ def test_restart_keeps_finished_work_and_flags_interrupted_jobs(settings):
     assert second.get("done1")["files"] == ["a.m4b"]
     assert second.get("busy1")["status"] == "error" and "restart" in second.get("busy1")["error"]
     assert not leftover.parent.parent.exists()
+
+
+def test_server_start_keeps_a_running_compile(settings, fake_piper, tmp_path):
+    result = analyze(SAMPLE, settings, False)
+    paragraphs = {int(k): v for k, v in result["paragraphs"].items()}
+    stale = settings.output / STAGING / "stale" / "book"
+    stale.mkdir(parents=True)
+
+    def start_server(*_):
+        Projects(settings)
+        assert not stale.parent.exists()
+        assert len(list((settings.output / STAGING).iterdir())) == 1
+
+    target = compile_book(
+        load_book(SAMPLE), paragraphs, result["voices"], PiperSynth(settings.voices_dir), settings.output,
+        tmp_path / "cache", chapters=[1], progress=start_server,
+    )
+    assert list(target.glob("*.m4b")) and not (settings.output / STAGING).exists()
 
 
 @pytest.mark.parametrize("damaged", ["", "{\"id\": ", "\0\0\0", "[]"])

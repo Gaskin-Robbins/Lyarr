@@ -14,7 +14,7 @@ import requests
 from . import ollama
 from .book import load_book
 from .characters import split_book, summarize
-from .compile import STAGING, Cancelled, compile_book
+from .compile import Cancelled, clear_stale_staging, compile_book
 from .config import Settings
 from .synth import PiperSynth
 from .voices import default_assignments, parse_voice
@@ -95,7 +95,7 @@ class Projects:
         self.queue: queue.Queue = queue.Queue()
         self.cancelled: set[str] = set()
         # Left behind when the container is stopped during a compile.
-        shutil.rmtree(settings.output / STAGING, ignore_errors=True)
+        clear_stale_staging(settings.output)
         for state in self.all():
             if state["status"] in BUSY:
                 self.update(state["id"], status="error", error="Interrupted by a restart. Run it again.")
