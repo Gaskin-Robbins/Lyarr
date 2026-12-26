@@ -216,6 +216,34 @@ def test_retry_interrupted_publish(tmp_path, monkeypatch, previous):
     assert json.loads((target / MARKER).read_text())["files"] == sorted(new_names)
 
 
+def test_publish_preserves_case_only_rename_on_case_insensitive_filesystem(tmp_path, monkeypatch):
+    target = tmp_path / "book"
+    target.mkdir()
+    old = target / "01 - chapter one.mp3"
+    new = target / "01 - Chapter One.mp3"
+    old.write_text("original")
+    (target / MARKER).write_text(json.dumps({"files": [MARKER, old.name]}))
+    staged = tmp_path / "staged"
+    staged.mkdir()
+    (staged / new.name).write_text("replacement")
+    (staged / MARKER).write_text(json.dumps({"files": [MARKER, new.name]}))
+
+    samefile = Path.samefile
+    unlink = Path.unlink
+
+    def case_insensitive_samefile(path, other):
+        return (path, other) == (old, new) or samefile(path, other)
+
+    def case_insensitive_unlink(path, *args, **kwargs):
+        return unlink(new if path == old else path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "samefile", case_insensitive_samefile)
+    monkeypatch.setattr(Path, "unlink", case_insensitive_unlink)
+    compilation._publish(staged, target)
+    assert new.read_text() == "replacement"
+    assert json.loads((target / MARKER).read_text())["files"] == [MARKER, new.name]
+
+
 @pytest.mark.parametrize("fmt", ["m4b", "mp3"])
 def test_long_chapter_is_assembled_in_chunks(settings, tmp_path, monkeypatch, fmt):
     texts = ["This is the first long paragraph. " * 150, "This is the last long paragraph. " * 150]

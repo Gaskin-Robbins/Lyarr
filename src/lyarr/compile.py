@@ -162,7 +162,9 @@ def _publish(staged: Path, target: Path) -> None:
         if path.name != MARKER:
             path.replace(target / path.name)
     for name in ours - names:
-        (target / Path(name).name).unlink(missing_ok=True)
+        old = target / Path(name).name
+        if old.exists() and not any(old.samefile(new) for new in (target / name for name in names) if new.exists()):
+            old.unlink(missing_ok=True)
     (staged / MARKER).replace(marker)
 
 
