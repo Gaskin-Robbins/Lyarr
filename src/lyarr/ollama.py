@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 CHUNK_CHARS = 5000
 CONTEXT_PARAGRAPHS = 4
 MAX_CONSECUTIVE_FAILURES = 3
+CONNECT_TIMEOUT = 10
 
 _SCHEMA = {
     "type": "object",
@@ -51,14 +52,14 @@ def available(url: str, model: str, timeout: float = 3) -> str:
         response = requests.get(f"{url}/api/tags", timeout=timeout)
         response.raise_for_status()
         names = {m["name"] for m in response.json().get("models", [])}
-    except (requests.RequestException, ValueError, KeyError) as exc:
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
         return f"Ollama is not reachable at {url} ({type(exc).__name__})"
     if model not in names and f"{model}:latest" not in names:
         return f"Ollama model {model} is not pulled"
     return ""
 
 
-def _ask(url: str, model: str, prompt: str) -> dict:
+def _ask(url: str, model: str, prompt: str, timeout: float) -> dict:
     body = {
         "model": model, "stream": False, "format": _SCHEMA,
         "messages": [{"role": "user", "content": prompt}],
@@ -66,7 +67,7 @@ def _ask(url: str, model: str, prompt: str) -> dict:
     }
     if model.startswith("qwen3"):
         body["think"] = False
-    response = requests.post(f"{url}/api/chat", json=body, timeout=900)
+    response = requests.post(f"{url}/api/chat", json=body, timeout=(CONNECT_TIMEOUT, timeout))
     response.raise_for_status()
     return json.loads(response.json()["message"]["content"])
 
@@ -100,7 +101,9 @@ def _excerpt(paragraphs, start, end):
 
 def _accept(name: str, text: str) -> str:
     """Reject labels that are not actually in the book, which are model inventions."""
-    name = " ".join(str(name).split()).strip(" .,\"'")
+    if not isinstance(name, str):
+        return ""
+    name = " ".join(name.split()).strip(" .,\"'")
     if name.lower() in (NARRATOR, "i", "the narrator"):
         return NARRATOR
     if not name or name.lower() in (UNKNOWN, "he", "she", "they") or len(name) > 60:
@@ -111,8 +114,14 @@ def _accept(name: str, text: str) -> str:
     return "the " + name[4:].lower() if name.lower().startswith("the ") else name
 
 
-def refine(book: list[list[Paragraph]], genders: dict[str, str], url: str, model: str, progress=None) -> str:
-    """Overwrite speaker guesses in place. Return a notice when some or all of the book fell back."""
+def refine(
+    book: list[list[Paragraph]], genders: dict[str, str], url: str, model: str, progress=None, *,
+    timeout: float = 900, answered=lambda: None,
+) -> str:
+    """Overwrite speaker guesses in place. Return a notice when some or all of the book fell back.
+
+    `answered` is called for each passage the model labelled successfully.
+    """
     if reason := available(url, model):
         return f"{reason}; used offline attribution."
     text = " ".join(t for chapter in book for p in chapter for _, t in p.spans)
@@ -127,19 +136,27 @@ def refine(book: list[list[Paragraph]], genders: dict[str, str], url: str, model
         if not targets:
             continue
         try:
-            answer = _ask(url, model, _PROMPT.format(names=", ".join(sorted(known)[:80]) or "none", excerpt=excerpt))
+            prompt = _PROMPT.format(names=", ".join(sorted(known)[:80]) or "none", excerpt=excerpt)
+            answer = _ask(url, model, prompt, timeout)
+            # Read the whole answer before applying any of it, so a bad entry leaves the passage untouched.
+            speakers, found = {}, {}
             for item in answer.get("quotes", []):
                 position = int(item["id"]) - 1
                 if 0 <= position < len(targets) and (speaker := _accept(item["speaker"], text)):
-                    chapter[targets[position]].speaker = speaker
-                    if speaker != NARRATOR:
-                        known.add(speaker)
+                    speakers[targets[position]] = speaker
             for item in answer.get("characters", []):
                 name = _accept(item["name"], text)
                 if name and item.get("gender") in ("male", "female"):
-                    genders[name] = item["gender"]
+                    found[name] = item["gender"]
+            for index, speaker in speakers.items():
+                chapter[index].speaker = speaker
+                if speaker != NARRATOR:
+                    known.add(speaker)
+            genders.update(found)
             consecutive = 0
-        except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
+            answered()
+        except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError, OverflowError,
+                RecursionError) as exc:
             logger.warning("Ollama attribution failed for chunk %s: %s", number + 1, exc)
             failed += 1
             consecutive += 1
