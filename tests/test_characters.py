@@ -87,6 +87,19 @@ def test_a_place_does_not_become_a_speaker_or_an_alias():
     assert set(cast) == {NARRATOR, "Mr. Baker"}
 
 
+def test_common_surnames_and_titled_names_survive_the_place_filter():
+    text = [
+        "“Come in,” said Mr. Wood.",
+        "“Thank you,” said Anne Hill.",
+        "“Welcome,” said Mr. Street.",
+        "Baker Street said nothing.",
+    ]
+    names = {"Mr. Wood", "Anne Hill", "Mr. Street"}
+    assert find_names([Chapter(1, "One", text)]) == names
+    _, cast = cast_of(*text)
+    assert set(cast) == {NARRATOR, *names}
+
+
 def test_saint_abbreviation_in_a_name_is_preserved():
     paragraphs, cast = cast_of(
         "He attended the college of St. George’s.",
@@ -110,6 +123,13 @@ def test_equal_core_alias_ignores_inferred_gender_of_bare_name():
     assert mapping == {"Wickham": "Mr. Wickham", "Mr. Wickham": "Mr. Wickham"}
 
 
+def test_gender_inference_keeps_titled_speakers_with_the_same_surname_separate():
+    expected = {"Dr. Smith": "Dr. Smith", "Mr. Smith": "Mr. Smith"}
+    for doctor_lines, mister_lines in ((3, 1), (1, 3)):
+        names = Counter({"Dr. Smith": doctor_lines, "Mr. Smith": mister_lines})
+        assert merge_aliases(names, {"Dr. Smith": "female"}) == expected
+
+
 def test_ambiguous_bare_name_does_not_merge_incompatible_titles():
     names = Counter({"Bingley": 10, "Miss Bingley": 2, "Mr. Bingley": 1})
     assert merge_aliases(names, {"Bingley": "male"}) == {name: name for name in names}
@@ -123,3 +143,13 @@ def test_named_speaker_updates_pronoun_context_but_does_not_leak_between_chapter
     book, _ = split_book(chapters)
     assert [p.speaker for p in book[0][1:]] == ["Mr. Wilson", "Mr. Wilson"]
     assert book[1][0].speaker == UNKNOWN
+
+
+def test_alternating_turn_does_not_update_pronoun_context():
+    paragraphs, _ = cast_of(
+        "“Are we ready?” said Mr. Wilson.",
+        "“Almost,” said Mr. Baker.",
+        "“Take your time.”",
+        "“Ready now,” said he.",
+    )
+    assert [p.speaker for p in paragraphs] == ["Mr. Wilson", "Mr. Baker", "Mr. Wilson", "Mr. Baker"]

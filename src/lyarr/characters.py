@@ -51,10 +51,8 @@ _NOT_NAMES = {
     "behind", "during", "except", "despite", "dear", "poor", "good", "great",
 }
 _PLACE_WORDS = {
-    "street", "road", "lane", "square", "park", "place", "avenue", "court", "house", "hall", "abbey", "manor", "castle",
-    "bridge", "hill", "wood", "woods", "field", "gate", "row", "yard", "terrace", "gardens", "hotel", "inn", "station",
-    "church", "college", "school", "club", "bank", "office", "room", "county", "shire", "valley", "river", "island",
-    "bay", "harbour", "harbor", "port",
+    "street", "road", "square", "avenue", "terrace", "gardens", "hotel", "inn", "station", "college", "school", "club",
+    "office", "room", "county", "shire", "island", "harbour", "harbor",
 }
 _FEMALE_TITLES = {"mrs", "ms", "miss", "lady", "aunt", "grandma", "queen", "princess", "mother", "sister"}
 _MALE_TITLES = {"mr", "sir", "lord", "uncle", "grandpa", "king", "prince", "father", "brother"}
@@ -126,9 +124,11 @@ def _clean_name(name: str) -> str:
         words.pop(0)
     while words and words[-1].lower() in _NOT_NAMES:
         words.pop()
-    if not words or words[-1].lower().rstrip(".") in _PLACE_WORDS:
+    if not words:
         return ""
     cleaned = " ".join(words)
+    if words[-1].lower().rstrip(".") in _PLACE_WORDS and not _title(cleaned):
+        return ""
     return "" if cleaned == _SAINT or re.fullmatch(_TITLES, cleaned) else cleaned
 
 
@@ -289,11 +289,11 @@ def split_book(chapters: list[Chapter]) -> tuple[list[list[Paragraph]], dict[str
                 attributor.observe(" ".join(t for quote, t in spans if not quote))
             paragraph = Paragraph(spans)
             if paragraph.has_quote:
-                speaker = (continuing or attributor.tagged(spans) or attributor.action_beat(spans)
-                           or attributor.alternate(spans) or UNKNOWN)
-                paragraph.speaker = speaker
-                if speaker not in (UNKNOWN, NARRATOR) and (gender := attributor.gender(speaker)):
+                speaker = continuing or attributor.tagged(spans) or attributor.action_beat(spans)
+                if speaker and speaker not in (UNKNOWN, NARRATOR) and (gender := attributor.gender(speaker)):
                     attributor.last_mentioned[gender] = speaker
+                speaker = speaker or attributor.alternate(spans) or UNKNOWN
+                paragraph.speaker = speaker
                 if speaker != UNKNOWN and (not attributor.recent or attributor.recent[-1] != speaker):
                     attributor.recent.append(speaker)
                 continuing = speaker if open_at_end else ""
@@ -345,12 +345,17 @@ def merge_aliases(names: Counter, genders: dict[str, str]) -> dict[str, str]:
             other_core = _core(other)
             if not core <= other_core:
                 continue
-            if {title, _title(other)} == {"mrs", "miss"}:
+            other_title = _title(other)
+            if {title, other_title} == {"mrs", "miss"}:
                 continue
             other_gender = _title_gender(other)
-            if not other_gender and core != other_core:
+            if not other_gender and (other_title or core != other_core):
                 other_gender = genders.get(other, "")
-            if gender and gender != other_gender and (other_gender or core != other_core):
+            if other_gender:
+                name_gender = gender or (genders.get(name, "") if title and other_title else "")
+                if name_gender and name_gender != other_gender:
+                    continue
+            elif gender and core != other_core:
                 continue
             matches.append(other)
         if len(matches) == 1:
