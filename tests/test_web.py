@@ -1,6 +1,9 @@
 import shutil
 import time
 from pathlib import Path
+from struct import unpack_from
+from zipfile import ZIP_DEFLATED, ZipFile
+from zlib import error as ZlibError
 
 import pytest
 from conftest import SAMPLE
@@ -53,6 +56,26 @@ def test_library_has_metadata_before_analysis(client, settings):
     assert book["title"] == "The Lantern at Saltmarsh"
     assert book["author"]
     assert book["status"] == "" and not book["uploaded"]
+
+
+def test_library_handles_corrupt_compressed_metadata(client, settings):
+    path = settings.library / "corrupt.epub"
+    member = "META-INF/container.xml"
+    with ZipFile(path, "w", compression=ZIP_DEFLATED) as epub:
+        epub.writestr(member, "<container/>")
+        header = epub.getinfo(member).header_offset
+    data = bytearray(path.read_bytes())
+    name_size, extra_size = unpack_from("<HH", data, header + 26)
+    data[header + 30 + name_size + extra_size] = 0b111  # Reserved DEFLATE block type
+    path.write_bytes(data)
+    with ZipFile(path) as epub, pytest.raises(ZlibError):
+        epub.read(member)
+
+    response = client.get("/api/library")
+    assert response.status_code == 200
+    corrupt, valid = response.json()
+    assert (corrupt["name"], corrupt["title"], corrupt["author"]) == ("corrupt", "", "")
+    assert valid["title"] == "The Lantern at Saltmarsh"
 
 
 def test_save_voices_without_compiling(client):

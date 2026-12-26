@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
+from zlib import error as ZlibError
 
 from audiobook_generator.book_parsers.base_book_parser import get_book_parser
 from audiobook_generator.config.general_config import GeneralConfig
@@ -97,7 +98,7 @@ def _read_identity(path: Path, modified: int, size: int) -> tuple[str, str]:
                 if metadata is not None:
                     dc = "{http://purl.org/dc/elements/1.1/}"
                     return tuple((metadata.findtext(dc + field) or "").strip() for field in ("title", "creator"))
-    except (OSError, BadZipFile, KeyError, ValueError, RuntimeError, ElementTree.ParseError):
+    except (OSError, BadZipFile, KeyError, ValueError, RuntimeError, EOFError, ZlibError, ElementTree.ParseError):
         pass
     return "", ""
 
