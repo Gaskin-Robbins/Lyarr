@@ -13,7 +13,7 @@ import requests
 
 from . import ollama
 from .book import load_book
-from .characters import split_book, summarize
+from .characters import NARRATOR, split_book, summarize
 from .compile import Cancelled, clear_stale_staging, compile_book
 from .config import Settings
 from .synth import PiperSynth
@@ -225,6 +225,10 @@ class Projects:
         state = self.update(pid, status="analyzing")
         result = analyze(Path(state["source"]), self.settings, use_ollama,
                          lambda *a: self._progress(pid, *a))
+        cast_ids = {c["id"] for c in result["cast"]} | {NARRATOR}
+        result["voices"].update({
+            character_id: voice for character_id, voice in state.get("voices", {}).items() if character_id in cast_ids
+        })
         self.update(pid, status="ready", message="Review the cast and choose voices", **result)
 
     def _compile(self, pid: str, chapters: list[int], speed: float, audio_format: str) -> None:

@@ -9,6 +9,9 @@ import pytest
 from conftest import SAMPLE
 from fastapi.testclient import TestClient
 
+from lyarr import projects
+from lyarr.characters import NARRATOR
+from lyarr.voices import default_assignments
 from lyarr.web import create_app
 
 
@@ -92,6 +95,23 @@ def test_save_voices_without_compiling(client):
     assert client.patch(url, json={"voices": {"Someone else": selection["Pip"]}}).status_code == 400
     assert client.patch("/api/projects/missing/voices", json={"voices": selection}).status_code == 404
     assert client.get(f"/api/projects/{pid}").json()["voices"] == reopened["voices"]
+
+
+def test_reanalysis_keeps_voices_for_the_returning_cast(client, monkeypatch):
+    pid, state = analyzed(client)
+    returning = {NARRATOR: "en_US-kathleen-low", "Pip": "en_US-ryan-medium"}
+    removed = next(c for c in state["cast"] if c["name"] == "Tobias Fenn")
+    choices = returning | {removed["id"]: "en_US-amy-medium"}
+    assert client.patch(f"/api/projects/{pid}/voices", json={"voices": choices}).status_code == 200
+
+    revised_cast = [c if c != removed else {**c, "name": "New character", "id": "new"} for c in state["cast"]]
+    monkeypatch.setattr(projects, "summarize", lambda *_: revised_cast)
+    assert client.post("/api/projects", json={"path": "sample.epub"}).json()["id"] == pid
+    result = wait(client, pid, "ready")
+    defaults = default_assignments(revised_cast, state["book"]["language"])
+    retained = {c["id"]: state["voices"][c["id"]] for c in revised_cast if c["id"] in state["voices"]}
+    assert result["voices"] == defaults | retained | returning
+    assert removed["id"] not in result["voices"]
 
 
 def test_upload(client):
