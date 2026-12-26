@@ -9,7 +9,7 @@ from conftest import SAMPLE
 from lyarr import cli
 from lyarr import compile as compilation
 from lyarr.book import Book, Chapter
-from lyarr.compile import MARKER, Cancelled, book_folder, compile_book, plan_segments, safe_name
+from lyarr.compile import MARKER, Cancelled, book_folder, compile_book, plan_segments, safe_name, speakable
 from lyarr.projects import analyze
 from lyarr.synth import SAMPLE_RATE, InProcessPiper, PiperSynth
 from lyarr.voices import default_assignments, parse_voice
@@ -294,6 +294,24 @@ def test_segments_merge_by_voice_and_fall_back_to_narrator():
 ])
 def test_safe_name_is_windows_safe(value, expected):
     assert safe_name(value) == expected
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("I", "1"), ("XLIII", "43"), ("LXVII.", "67"), ("Louis XIII rose.", "Louis the Thirteenth rose."),
+    ("Chapter XII", "Chapter 12"), ("“I am,” said I.", "“I am,” said I."), ("MM. Athos", "Messieurs Athos"),
+    ("M. de Tréville and M. Athos", "Monsieur de Tréville and Monsieur Athos"),
+])
+def test_text_espeak_misreads_is_spelled_out(text, expected):
+    assert speakable(text, french=True) == expected
+
+
+def test_initials_are_kept_outside_french_settings():
+    assert speakable("M. Smith") == "M. Smith"
+
+
+@pytest.mark.parametrize("text", ["Queen VICTORIA reigned.", "Sir IVAN bowed.", "Act IIII", "The LIVID Lady XXXX."])
+def test_capitalized_words_are_not_read_as_numerals(text):
+    assert speakable(text) == text
 
 
 @pytest.mark.parametrize("voice", ["", "../x", "en_US-nobody-medium", "en_US-lessac-medium#4"])

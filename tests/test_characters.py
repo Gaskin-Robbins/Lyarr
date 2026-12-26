@@ -153,3 +153,47 @@ def test_alternating_turn_does_not_update_pronoun_context():
         "“Ready now,” said he.",
     )
     assert [p.speaker for p in paragraphs] == ["Mr. Wilson", "Mr. Baker", "Mr. Wilson", "Mr. Baker"]
+
+
+def test_married_and_unmarried_women_of_one_family_stay_apart():
+    spoken = Counter({"Miss Lydia Bennet": 3, "Mrs. Bennet": 2, "Miss Bennet": 1, "Lydia": 4})
+    mapping = merge_aliases(spoken, {"Lydia": "female"})
+    assert mapping == {"Miss Lydia Bennet": "Miss Lydia Bennet", "Lydia": "Miss Lydia Bennet",
+                       "Mrs. Bennet": "Mrs. Bennet", "Miss Bennet": "Miss Bennet"}
+
+
+def test_bare_surname_is_the_man_even_when_the_woman_is_named_more_often():
+    paragraphs, cast = cast_of(
+        "Madame Dupont sat by M. Dupont. Madame Dupont rose.",
+        "“Go,” said Dupont.",
+        "“No,” said Madame Dupont.",
+    )
+    assert [p.speaker for p in paragraphs[1:]] == ["Dupont", "Madame Dupont"]
+    assert (cast["Dupont"]["gender"], cast["Madame Dupont"]["gender"]) == ("male", "female")
+
+
+def test_french_particles_and_elisions_are_part_of_the_name():
+    paragraphs, cast = cast_of(
+        "“Halt!” said d’Artagnan.",
+        "D’Artagnan said, “Again.”",
+        "“Enter,” said M. de Tréville.",
+        "“Now,” said Tréville.",
+    )
+    assert [p.speaker for p in paragraphs] == ["d’Artagnan", "d’Artagnan", "M. de Tréville", "M. de Tréville"]
+    assert cast["d’Artagnan"]["name"] == "D’Artagnan"
+
+
+def test_possessives_and_honorifics_are_not_speakers():
+    paragraphs, _ = cast_of("“No,” said Majesty’s.", "“Yes,” said his Eminence.")
+    assert [p.speaker for p in paragraphs] == [UNKNOWN, UNKNOWN]
+
+
+def test_narration_shows_a_bare_surname_is_the_man_when_only_the_woman_is_titled():
+    paragraphs, cast = cast_of(
+        "“Good day,” said Dupont.",
+        "“Sit down,” said Madame Dupont.",
+        "Dupont lifted his hat.",
+        "“With pleasure,” said he.",
+    )
+    assert [p.speaker for p in paragraphs if p.has_quote] == ["Dupont", "Madame Dupont", "Dupont"]
+    assert (cast["Dupont"]["gender"], cast["Madame Dupont"]["gender"]) == ("male", "female")

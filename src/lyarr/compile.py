@@ -32,8 +32,38 @@ AUDIO_SUFFIXES = {".m4b", ".m4a", ".mp3", ".flac", ".ogg", ".opus", ".aac"}
 _UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
 
 
+_ROMAN = r"(?=[IVXL])(?:XL|L?X{0,3})(?:IX|IV|V?I{0,3})"
+_UNITS = ["", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth",
+          "Eleventh", "Twelfth", "Thirteenth", "Fourteenth", "Fifteenth", "Sixteenth", "Seventeenth", "Eighteenth",
+          "Nineteenth", "Twentieth"]
+_NUMBERED = {"Act", "Book", "Chapter", "Part", "Scene", "Volume"}
+
+
 class Cancelled(Exception):
     pass
+
+
+def _number(roman: str) -> int:
+    values = [{"I": 1, "V": 5, "X": 10, "L": 50}[c] for c in roman]
+    return sum(-v if v < following else v for v, following in zip(values, values[1:] + [0], strict=True))
+
+
+def _regnal(match: re.Match) -> str:
+    name, number = match[1], _number(match[2])
+    if name in _NUMBERED:
+        return f"{name} {number}"
+    return f"{name} the {_UNITS[number]}" if number < len(_UNITS) else match[0]
+
+
+def speakable(text: str, french: bool = False) -> str:
+    """Spell out what espeak misreads in English: "XIV" comes out as "roman fourteen" and "M." as "em"."""
+    if match := re.fullmatch(rf"({_ROMAN})\.?", text):
+        return str(_number(match[1]))
+    text = re.sub(rf"\b([A-Z][a-z]+) (?=[IVXL]{{2}})({_ROMAN})(?<=[IVXL])\b", _regnal, text)
+    if french:
+        text = re.sub(r"\bMM\.", "Messieurs", text)
+        text = re.sub(r"\bM\.(?= (?:de |d’)?[A-ZÀ-Þ])", "Monsieur", text)
+    return text
 
 
 def _lock(folder: Path, *, wait: bool) -> int | None:
@@ -190,6 +220,8 @@ def compile_book(
     plans = [(c, plan) for c, plan in plans if plan]
     if not plans:
         raise ValueError("Select at least one chapter with text")
+    english = book.language.lower().startswith("en")
+    french = any("Monsieur" in p for c in book.chapters for p in c.paragraphs)
     total = sum(len(plan) for _, plan in plans)
     done = 0
 
@@ -210,6 +242,8 @@ def compile_book(
                 if cancelled():
                     raise Cancelled
                 progress(done, total, f"Chapter {number}/{len(plans)}: {chapter.title}")
+                if english:
+                    text = speakable(text, french)
                 parts.append((synth.cached(text, voice, speed, cache), starts_paragraph))
                 used_voices.append(voice)
                 done += 1

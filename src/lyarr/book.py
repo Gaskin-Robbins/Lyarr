@@ -68,14 +68,27 @@ def _series(epub_book):
         for name in ("calibre:series", "calibre:series_index")
         for value, attrs in _metadata(epub_book, "OPF", name)
     ]
-    series = index = ""
-    for value, attrs in metas:
-        key = attrs.get("name") or attrs.get("property")
-        content = (attrs.get("content") or value or "").strip()
-        if key in ("calibre:series", "belongs-to-collection"):
-            series = series or content
-        elif key in ("calibre:series_index", "group-position"):
-            index = index or content
+    entries = [(attrs.get("name") or attrs.get("property"), (attrs.get("content") or value or "").strip(), attrs)
+               for value, attrs in metas]
+
+    def refined(prop):
+        return {attrs.get("refines"): content for key, content, attrs in entries if key == prop}
+
+    types, positions = refined("collection-type"), refined("group-position")
+    collections: dict[str, str] = {}
+    calibre: dict[str, str] = {}
+    for key, content, attrs in entries:
+        if not content:
+            continue
+        ref = f"#{attrs['id']}" if "id" in attrs else None
+        if key in ("calibre:series", "calibre:series_index"):
+            calibre.setdefault(key, content)
+        # A "set" collection is a reading list such as "100 Greatest Novels", not a series.
+        elif key == "belongs-to-collection" and types.get(ref) != "set":
+            collections.setdefault(content, positions.get(ref) or positions.get(None, ""))
+    series = calibre.get("calibre:series") or next(iter(collections), "")
+    index = calibre.get("calibre:series_index") if "calibre:series" in calibre else ""
+    index = index or collections.get(series, "")
     return series, re.sub(r"\.0+$", "", index)
 
 
