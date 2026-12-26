@@ -7,6 +7,7 @@ aliases and ranks characters by how much they speak.
 
 import re
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from .book import Chapter
@@ -300,6 +301,10 @@ class _Attributor:
             if match := _BEFORE.search(before):
                 yield match["name"]
 
+    def conflicts_with_tags(self, candidate: str, tags: Iterable[str]) -> bool:
+        other_pronoun = {"male": "she", "female": "he"}.get(self.gender(candidate))
+        return other_pronoun is not None and any(tag.lower() == other_pronoun for tag in tags)
+
     def action_beat(self, spans) -> str:
         """A paragraph such as: Ann set down the cup. "No." """
         narration = " ".join(text for quote, text in spans if not quote)
@@ -332,8 +337,10 @@ class _Attributor:
         following = other = ""
         for turn in reversed(dialogue):
             speaker = turn[0].speaker
-            if speaker == UNKNOWN and other and not any(
-                other in self.mentions(text) for paragraph in turn for quote, text in paragraph.spans if quote
+            if (
+                speaker == UNKNOWN and other
+                and not self.conflicts_with_tags(other, self.tags(turn[0].spans))
+                and not any(other in self.mentions(text) for p in turn for quote, text in p.spans if quote)
             ):
                 speaker = other
                 for paragraph in turn:
@@ -373,15 +380,15 @@ def split_book(chapters: list[Chapter]) -> tuple[list[list[Paragraph]], dict[str
                     attributor.recent = []
                     expected = ""
                 if not speaker and preceding and not written:
-                    speaker = attributor.action_beat(preceding.spans)
+                    beat = attributor.action_beat(preceding.spans)
+                    if beat and not attributor.conflicts_with_tags(beat, tags):
+                        speaker = beat
                 if speaker and speaker not in (UNKNOWN, NARRATOR) and (gender := attributor.gender(speaker)):
                     attributor.last_mentioned[gender] = speaker
                 addressed = attributor.addressees(spans)
-                pronouns = {tag.lower() for tag in tags} & {"he", "she"}
-                expected_gender = attributor.gender(expected) if expected else ""
-                conflicts = ("she" in pronouns and expected_gender == "male"
-                             or "he" in pronouns and expected_gender == "female")
-                if not speaker and expected and expected not in addressed and not conflicts:
+                if not speaker and expected and expected not in addressed and not attributor.conflicts_with_tags(
+                    expected, tags
+                ):
                     speaker = expected
                 speaker = speaker or attributor.alternate(spans) or UNKNOWN
                 paragraph.speaker = speaker

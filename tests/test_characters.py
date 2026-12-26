@@ -118,6 +118,17 @@ def test_direct_address_does_not_override_an_incompatible_pronoun():
     assert [p.speaker for p in paragraphs] == ["Ann", UNKNOWN, "Mr. Brown"]
 
 
+def test_lookahead_does_not_override_an_incompatible_pronoun():
+    paragraphs, _ = cast_of("“Now, please,” she said.", "“There’s no hurry,” said Ann.",
+                            "“I’m coming,” said Mr. Brown.")
+    assert [p.speaker for p in paragraphs] == [UNKNOWN, "Ann", "Mr. Brown"]
+
+
+def test_preceding_action_does_not_override_an_incompatible_pronoun():
+    paragraphs, _ = cast_of("Mr. Brown adjusted his cuffs.", "“I have news,” she said.", "“Go on,” said Mr. Brown.")
+    assert paragraphs[1].speaker == UNKNOWN
+
+
 def test_preceding_paragraph_attributes_single_character_action():
     paragraphs, _ = cast_of("Ann set down her cup.", "“I have news.”", "“Listen,” said Ann.")
     assert paragraphs[1].speaker == "Ann"
