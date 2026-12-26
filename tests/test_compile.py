@@ -223,25 +223,33 @@ def test_publish_preserves_case_only_rename_on_case_insensitive_filesystem(tmp_p
     new = target / "01 - Chapter One.mp3"
     old.write_text("original")
     (target / MARKER).write_text(json.dumps({"files": [MARKER, old.name]}))
-    staged = tmp_path / "staged"
-    staged.mkdir()
-    (staged / new.name).write_text("replacement")
-    (staged / MARKER).write_text(json.dumps({"files": [MARKER, new.name]}))
 
+    exists = Path.exists
+    replace = Path.replace
     samefile = Path.samefile
-    unlink = Path.unlink
+
+    def on_disk(path):
+        return old if path.parent == target and path.name == new.name else path
 
     def case_insensitive_samefile(path, other):
-        return (path, other) == (old, new) or samefile(path, other)
+        return samefile(on_disk(path), on_disk(other))
 
-    def case_insensitive_unlink(path, *args, **kwargs):
-        return unlink(new if path == old else path, *args, **kwargs)
+    def case_preserving_replace(path, destination):
+        return replace(path, on_disk(destination))
 
+    monkeypatch.setattr(Path, "exists", lambda path: exists(on_disk(path)))
+    monkeypatch.setattr(Path, "replace", case_preserving_replace)
     monkeypatch.setattr(Path, "samefile", case_insensitive_samefile)
-    monkeypatch.setattr(Path, "unlink", case_insensitive_unlink)
-    compilation._publish(staged, target)
-    assert new.read_text() == "replacement"
-    assert json.loads((target / MARKER).read_text())["files"] == [MARKER, new.name]
+
+    for content in ("replacement", "next compile"):
+        staged = tmp_path / content
+        staged.mkdir()
+        (staged / new.name).write_text(content)
+        (staged / MARKER).write_text(json.dumps({"files": [MARKER, new.name]}))
+        compilation._publish(staged, target)
+        assert sorted(path.name for path in target.iterdir()) == [MARKER, old.name]
+        assert old.read_text() == content
+        assert json.loads((target / MARKER).read_text())["files"] == [MARKER, new.name]
 
 
 @pytest.mark.parametrize("fmt", ["m4b", "mp3"])

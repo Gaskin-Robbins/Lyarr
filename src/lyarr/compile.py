@@ -143,12 +143,18 @@ def _metadata(book: Book, narrators: list[str], chapters: list[dict]) -> dict:
     }
 
 
+def _owned(path: Path, names: set[str], target: Path) -> bool:
+    return path.name in names or any(new.exists() and path.samefile(new) for new in (target / n for n in names))
+
+
 def _publish(staged: Path, target: Path) -> None:
     marker = target / MARKER
     previous = json.loads(marker.read_text()) if marker.is_file() else {"files": []}
     ours = set(previous["files"])
     if target.is_dir():
-        foreign = [p.name for p in target.iterdir() if p.suffix.lower() in AUDIO_SUFFIXES and p.name not in ours]
+        foreign = [
+            p.name for p in target.iterdir() if p.suffix.lower() in AUDIO_SUFFIXES and not _owned(p, ours, target)
+        ]
         if foreign:
             raise FileExistsError(f"{target} already holds audio not made by Lyarr ({foreign[0]}); not overwriting")
     target.mkdir(parents=True, exist_ok=True)
@@ -163,7 +169,7 @@ def _publish(staged: Path, target: Path) -> None:
             path.replace(target / path.name)
     for name in ours - names:
         old = target / Path(name).name
-        if old.exists() and not any(old.samefile(new) for new in (target / name for name in names) if new.exists()):
+        if old.exists() and not _owned(old, names, target):
             old.unlink(missing_ok=True)
     (staged / MARKER).replace(marker)
 
