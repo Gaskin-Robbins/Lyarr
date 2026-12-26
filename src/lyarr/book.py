@@ -8,6 +8,18 @@ from audiobook_generator.book_parsers.base_book_parser import get_book_parser
 from audiobook_generator.config.general_config import GeneralConfig
 from bs4 import BeautifulSoup
 
+COVER_MIMES = {
+    "cover.jpg": "image/jpeg",
+    "cover.jpeg": "image/jpeg",
+    "cover.png": "image/png",
+    "cover.webp": "image/webp",
+}
+
+
+def normalize_cover_mime(mime: str) -> str:
+    mime = mime.lower()
+    return "image/jpeg" if mime == "image/jpg" else mime
+
 
 @dataclass
 class Chapter:
@@ -86,11 +98,13 @@ def load_book(path: Path | str) -> Book:
     series, series_index = _series(epub_book)
 
     cover = parser.get_book_cover()
-    data, mime = (cover.data, cover.mime) if cover else (None, "")
+    data, mime = (cover.data, normalize_cover_mime(cover.mime)) if cover else (None, "")
     if not data:
-        sidecar = path.parent / "cover.jpg"
-        if sidecar.is_file():
-            data, mime = sidecar.read_bytes(), "image/jpeg"
+        siblings = {p.name.lower(): p for p in sorted(path.parent.iterdir()) if p.is_file()}
+        for name, sidecar_mime in COVER_MIMES.items():
+            if name in siblings:
+                data, mime = siblings[name].read_bytes(), sidecar_mime
+                break
 
     return Book(
         title=parser.get_book_title().strip(), author=parser.get_book_author().strip(),

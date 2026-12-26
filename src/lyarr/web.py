@@ -51,7 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def source_path(value: str) -> Path:
         """Only EPUBs inside the library or the upload folder may be opened."""
         path = (settings.library / value).resolve()
-        if not any(path.is_relative_to(root) for root in (settings.library, uploads)):
+        if not any(path.is_relative_to(root.resolve()) for root in (settings.library, uploads)):
             raise HTTPException(400, "Path is outside the library")
         if path.suffix.lower() != ".epub" or not path.is_file():
             raise HTTPException(404, "EPUB not found")

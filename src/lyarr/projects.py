@@ -28,8 +28,14 @@ def project_id(path: Path) -> str:
     return hashlib.sha256(str(path.resolve()).encode()).hexdigest()[:16]
 
 
+def _source_sha256(path: Path) -> str:
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
 def analyze(source: Path, settings: Settings, use_ollama: bool, progress=lambda done, total, message: None) -> dict:
     progress(0, 1, "Reading EPUB")
+    source_sha256 = _source_sha256(source)
     book = load_book(source)
     progress(0, 1, "Identifying characters")
     attributed, genders = split_book(book.chapters)
@@ -45,7 +51,7 @@ def analyze(source: Path, settings: Settings, use_ollama: bool, progress=lambda 
     metadata = asdict(book)
     del metadata["cover"], metadata["chapters"]
     return {
-        "book": metadata, "cast": cast, "method": method, "notice": notice,
+        "book": metadata, "cast": cast, "method": method, "notice": notice, "source_sha256": source_sha256,
         "chapters": [{"idx": c.idx, "title": c.title, "words": sum(len(p.split()) for p in c.paragraphs)}
                      for c in book.chapters],
         "paragraphs": {
@@ -168,7 +174,10 @@ class Projects:
 
     def _compile(self, pid: str, chapters: list[int], speed: float, audio_format: str) -> None:
         state = self.update(pid, status="compiling")
-        book = load_book(state["source"])
+        source = Path(state["source"])
+        if "source_sha256" in state and state["source_sha256"] != _source_sha256(source):
+            raise ValueError("The EPUB changed since it was analyzed. Analyze it again.")
+        book = load_book(source)
         if [c.title for c in book.chapters] != [c["title"] for c in state["chapters"]]:
             raise ValueError("The EPUB changed since it was analyzed. Analyze it again.")
         cache = self._path(pid).parent / "segments"
