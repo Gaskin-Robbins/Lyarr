@@ -1,10 +1,12 @@
-<p align="center"><img src="src/lyarr/static/harp.svg" alt="Lyarr harp" width="96"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Gaskin-Robbins/Lyarr/main/src/lyarr/static/harp.svg" alt="Lyarr harp" width="96"></p>
 
 <h1 align="center">Lyarr</h1>
 
 <p align="center">Turn the EPUBs in your Chaptarr library into full-cast audiobooks for Audiobookshelf.</p>
 
 Lyarr reads an EPUB, finds the narrator and characters, and lists them by prominence (how many words each one voices). You review that list, pick a [Piper](https://github.com/OHF-Voice/piper1-gpl) voice for each, and compile. It builds on [p0n1/epub_to_audiobook](https://github.com/p0n1/epub_to_audiobook) for EPUB parsing, Piper voices and M4B packaging.
+
+See the [DeepWiki-style guide](docs/DEEPWIKI.md) for the architecture, the pipeline and a code map.
 
 ## Run it locally
 
@@ -26,16 +28,16 @@ uv run lyarr cast examples/sample.epub
 uv run lyarr compile examples/sample.epub --voice "Pip=en_US-kathleen-low"
 ```
 
-## Docker Compose (`books-comics` stack)
+## Docker Compose
 
-Copy the `lyarr` service and `lyarr-data` volume from [`docker-compose.example.yml`](docker-compose.example.yml) into your stack. Add to the stack's `.env` the same host folders that Chaptarr and Audiobookshelf already use:
+Use [`docker-compose.example.yml`](docker-compose.example.yml) as your Compose file, or copy its `lyarr` service and `lyarr-data` volume into an existing stack. Set these in the `.env` file beside the Compose file to the host folders that Chaptarr and Audiobookshelf already use:
 
 ```sh
-BOOKS_PATH=D:/media/books
-AUDIOBOOKS_PATH=D:/media/audiobooks
+BOOKS_PATH=/path/to/books
+AUDIOBOOKS_PATH=/path/to/audiobooks
 ```
 
-Then `docker compose up -d --build lyarr` and open <http://localhost:8756>.
+Then `docker compose -f docker-compose.example.yml up -d --build lyarr` (leave out `-f` if you renamed or merged the file) and open <http://localhost:8756>.
 
 Lyarr finds books by scanning `/books`, so anything Chaptarr or Book Bounty drops there appears after **Refresh**. It does not call the Chaptarr API. `/books` is mounted read-only; uploads, voice models and job state live in the `lyarr-data` volume.
 
@@ -85,3 +87,9 @@ uv run ruff check .
 ```
 
 The tests use a fake synthesizer and a fake Ollama, so they need only `ffmpeg`. `examples/make_sample_epub.py` regenerates the sample book.
+
+## License
+
+Lyarr's own source code is released under the [MIT License](LICENSE). Its dependencies keep their own licenses, and some are copyleft (EbookLib is AGPL-3.0-or-later, piper-tts is GPL-3.0-or-later), so read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) before you redistribute an install or a container image.
+
+Piper voice models are licensed separately from Lyarr, and several (including the default narrator) restrict commercial or other use. Check the [voice notes](THIRD_PARTY_NOTICES.md#piper-voice-models) before you share or sell the audio. Convert only books you have the right to use.

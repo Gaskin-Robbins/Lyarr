@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Turn a Chaptarr EPUB library into multi-voice Audiobookshelf audiobooks"
 readme = "README.md"
 license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 requires-python = ">=3.11.5,<3.14"
 dependencies = [
     "epub-to-audiobook @ https://github.com/p0n1/epub_to_audiobook/archive/a6a74062535870bb8387ac9dcd2fc3c649dbc9d6.tar.gz",

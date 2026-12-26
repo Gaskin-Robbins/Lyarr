@@ -1,7 +1,6 @@
-# Add the `lyarr` service (and the `lyarr-data` volume) to the existing `books-comics` stack.
-# BOOKS_PATH and AUDIOBOOKS_PATH must be the same host folders that Chaptarr and Audiobookshelf
-# already mount as /books and /audiobooks. Set them, and the optional ABS values, in the stack's .env.
-name: books-comics
+# Run this file on its own, or copy the `lyarr` service and `lyarr-data` volume into an existing stack.
+# Point BOOKS_PATH and AUDIOBOOKS_PATH at the host folders that Chaptarr and Audiobookshelf use.
+# Set them, and the optional ABS values, in the .env file beside the Compose file.
 
 services:
   lyarr:
