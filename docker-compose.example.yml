@@ -21,7 +21,7 @@ services:
       LYARR_OLLAMA_MODEL: ${LYARR_OLLAMA_MODEL:-qwen3:8b}
       LYARR_OLLAMA_TIMEOUT: ${LYARR_OLLAMA_TIMEOUT:-900}
       # Optional: ask Audiobookshelf to scan after each compile.
-      LYARR_ABS_URL: http://audiobookshelf:80
+      LYARR_ABS_URL: ${LYARR_ABS_URL:-http://audiobookshelf:80}
       LYARR_ABS_TOKEN: ${LYARR_ABS_TOKEN:-}
       LYARR_ABS_LIBRARY_ID: ${LYARR_ABS_LIBRARY_ID:-}
     extra_hosts:
