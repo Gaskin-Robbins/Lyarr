@@ -186,3 +186,14 @@ def test_french_particles_and_elisions_are_part_of_the_name():
 def test_possessives_and_honorifics_are_not_speakers():
     paragraphs, _ = cast_of("“No,” said Majesty’s.", "“Yes,” said his Eminence.")
     assert [p.speaker for p in paragraphs] == [UNKNOWN, UNKNOWN]
+
+
+def test_narration_shows_a_bare_surname_is_the_man_when_only_the_woman_is_titled():
+    paragraphs, cast = cast_of(
+        "“Good day,” said Dupont.",
+        "“Sit down,” said Madame Dupont.",
+        "Dupont lifted his hat.",
+        "“With pleasure,” said he.",
+    )
+    assert [p.speaker for p in paragraphs if p.has_quote] == ["Dupont", "Madame Dupont", "Dupont"]
+    assert (cast["Dupont"]["gender"], cast["Madame Dupont"]["gender"]) == ("male", "female")

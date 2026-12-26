@@ -219,10 +219,10 @@ class _Attributor:
             return "female"
         if set(words) & (_MALE_TITLES | (_MALE_ROLES if words[0] == "the" else set())):
             return "male"
+        votes = self.genders[name]
         # A bare surname usually means the man, so "Mrs." outnumbering "Mr." does not make it female.
         if len(words) == 1 and (counts := self.titled.get(name)):
-            return "male" if counts["male"] * 10 >= counts["female"] else "female"
-        votes = self.genders[name]
+            return "male" if counts["male"] * 10 >= counts["female"] or votes["male"] > votes["female"] else "female"
         if votes["female"] == votes["male"]:
             return ""
         return "female" if votes["female"] > votes["male"] else "male"
