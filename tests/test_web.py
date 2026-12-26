@@ -99,7 +99,7 @@ def test_save_voices_without_compiling(client):
 
 def test_reanalysis_keeps_voices_for_the_returning_cast(client, monkeypatch):
     pid, state = analyzed(client)
-    returning = {NARRATOR: "en_US-kathleen-low", "Pip": "en_US-ryan-medium"}
+    returning = {NARRATOR: "en_US-kathleen-low", "Pip": "en_US-libritts_r-medium#1"}
     removed = next(c for c in state["cast"] if c["name"] == "Tobias Fenn")
     choices = returning | {removed["id"]: "en_US-amy-medium"}
     assert client.patch(f"/api/projects/{pid}/voices", json={"voices": choices}).status_code == 200
@@ -112,6 +112,25 @@ def test_reanalysis_keeps_voices_for_the_returning_cast(client, monkeypatch):
     retained = {c["id"]: state["voices"][c["id"]] for c in revised_cast if c["id"] in state["voices"]}
     assert result["voices"] == defaults | retained | returning
     assert removed["id"] not in result["voices"]
+
+
+def test_reanalysis_uses_new_voice_catalog_when_book_language_changes(client, settings):
+    pid, _ = analyzed(client)
+    choices = {NARRATOR: "en_US-kathleen-low", "Pip": "en_US-libritts_r-medium#1"}
+    assert client.patch(f"/api/projects/{pid}/voices", json={"voices": choices}).status_code == 200
+
+    with ZipFile(SAMPLE) as source, ZipFile(settings.library / "sample.epub", "w") as replacement:
+        for member in source.infolist():
+            content = source.read(member)
+            if member.filename.endswith(".opf"):
+                content = content.replace(b"<dc:language>en-US</dc:language>", b"<dc:language>fr-FR</dc:language>")
+            replacement.writestr(member, content)
+
+    assert client.post("/api/projects", json={"path": "sample.epub"}).json()["id"] == pid
+    result = wait(client, pid, "ready")
+    assert result["book"]["language"] == "fr-FR"
+    assert {NARRATOR, "Pip"} <= {c["id"] for c in result["cast"]}
+    assert result["voices"] == default_assignments(result["cast"], "fr-FR")
 
 
 def test_upload(client):

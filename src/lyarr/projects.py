@@ -17,7 +17,7 @@ from .characters import NARRATOR, split_book, summarize
 from .compile import Cancelled, clear_stale_staging, compile_book
 from .config import Settings
 from .synth import PiperSynth
-from .voices import default_assignments, parse_voice
+from .voices import default_assignments, list_voices, parse_voice
 
 logger = logging.getLogger(__name__)
 
@@ -226,8 +226,10 @@ class Projects:
         result = analyze(Path(state["source"]), self.settings, use_ollama,
                          lambda *a: self._progress(pid, *a))
         cast_ids = {c["id"] for c in result["cast"]} | {NARRATOR}
+        available = {voice["id"] for voice in list_voices(result["book"]["language"])}
         result["voices"].update({
-            character_id: voice for character_id, voice in state.get("voices", {}).items() if character_id in cast_ids
+            character_id: voice for character_id, voice in state.get("voices", {}).items()
+            if character_id in cast_ids and voice.partition("#")[0] in available
         })
         self.update(pid, status="ready", message="Review the cast and choose voices", **result)
 
