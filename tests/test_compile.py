@@ -309,6 +309,11 @@ def test_initials_are_kept_outside_french_settings():
     assert speakable("M. Smith") == "M. Smith"
 
 
+@pytest.mark.parametrize("text", ["Queen VICTORIA reigned.", "Sir IVAN bowed.", "Act IIII", "The LIVID Lady XXXX."])
+def test_capitalized_words_are_not_read_as_numerals(text):
+    assert speakable(text) == text
+
+
 @pytest.mark.parametrize("voice", ["", "../x", "en_US-nobody-medium", "en_US-lessac-medium#4"])
 def test_invalid_voices_are_rejected(voice):
     with pytest.raises(ValueError):

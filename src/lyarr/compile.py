@@ -59,7 +59,7 @@ def speakable(text: str, french: bool = False) -> str:
     """Spell out what espeak misreads in English: "XIV" comes out as "roman fourteen" and "M." as "em"."""
     if match := re.fullmatch(rf"({_ROMAN})\.?", text):
         return str(_number(match[1]))
-    text = re.sub(rf"\b([A-Z][a-z]+) (?=[IVXL]{{2}})({_ROMAN})\b", _regnal, text)
+    text = re.sub(rf"\b([A-Z][a-z]+) (?=[IVXL]{{2}})({_ROMAN})(?<=[IVXL])\b", _regnal, text)
     if french:
         text = re.sub(r"\bMM\.", "Messieurs", text)
         text = re.sub(r"\bM\.(?= (?:de |d’)?[A-ZÀ-Þ])", "Monsieur", text)
