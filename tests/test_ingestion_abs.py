@@ -56,6 +56,29 @@ def write_epub(path, *, title="Harbor Lights", author="M. North", series="", par
     return path
 
 
+@pytest.mark.parametrize("calibre,expected", [
+    ({"series": "Saga"}, ("Saga", "3")),
+    ({"series": "Saga", "series_index": ""}, ("Saga", "3")),
+    ({"series": "Saga", "series_index": "4.0"}, ("Saga", "4")),
+    ({"series": "Other"}, ("Other", "")),
+    ({"series": "", "series_index": "9"}, ("Saga", "3")),
+])
+def test_calibre_series_tags_complement_the_epub3_series(tmp_path, calibre, expected):
+    path = write_epub(tmp_path / "book.epub")
+    book = epub.read_epub(str(path))
+    for title, number, ident in (("Reading list", "", "list"), ("Saga", "3", "saga")):
+        book.add_metadata("OPF", "meta", title, {"property": "belongs-to-collection", "id": ident})
+        kind = "series" if number else "set"
+        book.add_metadata("OPF", "meta", kind, {"property": "collection-type", "refines": f"#{ident}"})
+        if number:
+            book.add_metadata("OPF", "meta", number, {"property": "group-position", "refines": f"#{ident}"})
+    for name, content in calibre.items():
+        book.add_metadata("OPF", "meta", "", {"name": f"calibre:{name}", "content": content})
+    epub.write_epub(str(path), book)
+    loaded = load_book(path)
+    assert (loaded.series, loaded.series_index) == expected
+
+
 @pytest.fixture(scope="module")
 def cover_images(tmp_path_factory):
     root = tmp_path_factory.mktemp("covers")
