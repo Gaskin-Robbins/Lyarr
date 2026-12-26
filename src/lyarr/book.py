@@ -8,6 +8,18 @@ from audiobook_generator.book_parsers.base_book_parser import get_book_parser
 from audiobook_generator.config.general_config import GeneralConfig
 from bs4 import BeautifulSoup
 
+COVER_MIMES = {
+    "cover.jpg": "image/jpeg",
+    "cover.jpeg": "image/jpeg",
+    "cover.png": "image/png",
+    "cover.webp": "image/webp",
+}
+
+
+def normalize_cover_mime(mime: str) -> str:
+    mime = mime.lower()
+    return "image/jpeg" if mime == "image/jpg" else mime
+
 
 @dataclass
 class Chapter:
@@ -84,19 +96,24 @@ def load_book(path: Path | str) -> Book:
     identifiers = _values(epub_book, "identifier")
     isbn = next((m[0] for i in identifiers if (m := re.search(r"97[89]\d{10}", i.replace("-", "")))), "")
     series, series_index = _series(epub_book)
+    published = next(iter(_values(epub_book, "date")), "")
+    if re.match(r"^\d{4}-\d{2}-\d{2}", published):
+        published = published[:10]
 
     cover = parser.get_book_cover()
-    data, mime = (cover.data, cover.mime) if cover else (None, "")
+    data, mime = (cover.data, normalize_cover_mime(cover.mime)) if cover else (None, "")
     if not data:
-        sidecar = path.parent / "cover.jpg"
-        if sidecar.is_file():
-            data, mime = sidecar.read_bytes(), "image/jpeg"
+        siblings = {p.name.lower(): p for p in sorted(path.parent.iterdir()) if p.is_file()}
+        for name, sidecar_mime in COVER_MIMES.items():
+            if name in siblings:
+                data, mime = siblings[name].read_bytes(), sidecar_mime
+                break
 
     return Book(
         title=parser.get_book_title().strip(), author=parser.get_book_author().strip(),
         language=(parser.get_book_language() or "en").strip(), description=description,
         publisher=next(iter(_values(epub_book, "publisher")), ""),
-        published=next(iter(_values(epub_book, "date")), "")[:10], isbn=isbn, series=series,
+        published=published, isbn=isbn, series=series,
         series_index=series_index, genres=_values(epub_book, "subject"), cover=data, cover_mime=mime,
         chapters=chapters,
     )

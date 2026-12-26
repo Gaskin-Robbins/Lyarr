@@ -13,7 +13,7 @@ from audiobook_generator.core.audio_tags import AudioTags
 from audiobook_generator.core.cover_image import CoverImage
 from audiobook_generator.utils.utils import set_audio_tags
 
-from .book import Book
+from .book import Book, normalize_cover_mime
 from .characters import NARRATOR, UNKNOWN
 from .synth import SAMPLE_RATE, PiperSynth
 from .voices import parse_voice, voice_label
@@ -85,10 +85,12 @@ def _write_chapter(path: Path, parts: list[tuple[Path, bool]]) -> float:
 
 def _metadata(book: Book, narrators: list[str], chapters: list[dict]) -> dict:
     series = [f"{book.series} #{book.series_index}" if book.series_index else book.series] if book.series else []
+    year = re.search(r"(?<!\d)\d{4}(?!\d)", book.published)
     return {
-        "tags": [], "chapters": chapters, "title": book.title, "subtitle": None, "authors": [book.author],
+        "tags": [], "chapters": chapters, "title": book.title, "subtitle": None,
+        "authors": [book.author] if book.author else [],
         "narrators": narrators, "series": series, "genres": book.genres,
-        "publishedYear": book.published[:4] or None, "publishedDate": book.published or None,
+        "publishedYear": year[0] if year else None, "publishedDate": book.published or None,
         "publisher": book.publisher or None, "description": book.description or None, "isbn": book.isbn or None,
         "asin": None, "language": book.language, "explicit": False, "abridged": False,
     }
@@ -158,8 +160,9 @@ def compile_book(
         progress(total, total, "Packaging for Audiobookshelf")
         title = safe_name(book.title, "Untitled")
         cover = None
+        cover_mime = normalize_cover_mime(book.cover_mime)
         if book.cover:
-            suffix = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}.get(book.cover_mime)
+            suffix = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}.get(cover_mime)
             if suffix:
                 cover = staged / f"cover{suffix}"
                 cover.write_bytes(book.cover)
@@ -171,14 +174,15 @@ def compile_book(
         else:
             width = max(2, len(str(len(audio))))
             for number, chapter_title, wav in audio:
-                mp3 = staged / f"{number:0{width}d} - {safe_name(chapter_title, 'Chapter')[:80]}.mp3"
+                chapter_name = safe_name(chapter_title, "Chapter")[:80].rstrip(" .") or "Chapter"
+                mp3 = staged / f"{number:0{width}d} - {chapter_name}.mp3"
                 with wave.open(wav, "rb") as source:
                     pcm = work / "chapter.pcm"
                     pcm.write_bytes(source.readframes(source.getnframes()))
                 export_pcm_file_to_audio(str(pcm), str(mp3), "mp3", SAMPLE_RATE, 2, 1)
                 set_audio_tags(str(mp3), AudioTags(
                     title=chapter_title, author=book.author, book_title=book.title, idx=number,
-                    cover=CoverImage(book.cover, book.cover_mime) if cover else None))
+                    cover=CoverImage(book.cover, cover_mime) if cover else None))
 
         (staged / "metadata.json").write_text(
             json.dumps(_metadata(book, narrators, markers), indent=2, ensure_ascii=False), encoding="utf-8")
