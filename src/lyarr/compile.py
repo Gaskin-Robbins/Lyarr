@@ -7,6 +7,7 @@ import re
 import shutil
 import tempfile
 import wave
+from collections.abc import Iterator
 from pathlib import Path
 
 from audiobook_generator.core.audio_io import export_pcm_file_to_audio
@@ -109,6 +110,10 @@ def _silence(seconds: float) -> bytes:
     return b"\0\0" * int(SAMPLE_RATE * seconds)
 
 
+def _wav_chunks(source: wave.Wave_read) -> Iterator[bytes]:
+    return iter(lambda: source.readframes(65536), b"")
+
+
 def _write_chapter(path: Path, parts: list[tuple[Path, bool]]) -> float:
     with wave.open(str(path), "wb") as output:
         output.setnchannels(1)
@@ -119,7 +124,8 @@ def _write_chapter(path: Path, parts: list[tuple[Path, bool]]) -> float:
             if index:
                 output.writeframes(_silence(0.4 if starts_paragraph else 0.12))
             with wave.open(str(part), "rb") as source:
-                output.writeframes(source.readframes(source.getnframes()))
+                for chunk in _wav_chunks(source):
+                    output.writeframesraw(chunk)
         output.writeframes(_silence(0.9))
         return output.getnframes() / SAMPLE_RATE
 
@@ -137,20 +143,35 @@ def _metadata(book: Book, narrators: list[str], chapters: list[dict]) -> dict:
     }
 
 
+def _owned(path: Path, names: set[str], target: Path) -> bool:
+    return path.name in names or any(new.exists() and path.samefile(new) for new in (target / n for n in names))
+
+
 def _publish(staged: Path, target: Path) -> None:
-    previous = target / MARKER
-    ours = set(json.loads(previous.read_text())["files"]) if previous.is_file() else set()
+    marker = target / MARKER
+    previous = json.loads(marker.read_text()) if marker.is_file() else {"files": []}
+    ours = set(previous["files"])
     if target.is_dir():
-        foreign = [p.name for p in target.iterdir() if p.suffix.lower() in AUDIO_SUFFIXES and p.name not in ours]
+        foreign = [
+            p.name for p in target.iterdir() if p.suffix.lower() in AUDIO_SUFFIXES and not _owned(p, ours, target)
+        ]
         if foreign:
             raise FileExistsError(f"{target} already holds audio not made by Lyarr ({foreign[0]}); not overwriting")
     target.mkdir(parents=True, exist_ok=True)
     names = {p.name for p in staged.iterdir()}
-    for name in ours - names:
-        (target / Path(name).name).unlink(missing_ok=True)
+    if ours != names:
+        partial = marker.with_suffix(".partial")
+        partial.write_text(json.dumps({**previous, "files": sorted(ours | names)}))
+        partial.replace(marker)
     # Audio goes last so a watching Audiobookshelf sees the metadata first.
     for path in sorted(staged.iterdir(), key=lambda p: (p.suffix.lower() in AUDIO_SUFFIXES, p.name)):
-        path.replace(target / path.name)
+        if path.name != MARKER:
+            path.replace(target / path.name)
+    for name in ours - names:
+        old = target / Path(name).name
+        if old.exists() and not _owned(old, names, target):
+            old.unlink(missing_ok=True)
+    (staged / MARKER).replace(marker)
 
 
 def compile_book(
@@ -199,6 +220,8 @@ def compile_book(
                             "title": chapter.title})
             start += duration
 
+        if cancelled():
+            raise Cancelled
         progress(total, total, "Packaging for Audiobookshelf")
         title = safe_name(book.title, "Untitled")
         cover = None
@@ -216,11 +239,14 @@ def compile_book(
         else:
             width = max(2, len(str(len(audio))))
             for number, chapter_title, wav in audio:
+                if cancelled():
+                    raise Cancelled
                 chapter_name = safe_name(chapter_title, "Chapter")[:80].rstrip(" .") or "Chapter"
                 mp3 = staged / f"{number:0{width}d} - {chapter_name}.mp3"
-                with wave.open(wav, "rb") as source:
-                    pcm = work / "chapter.pcm"
-                    pcm.write_bytes(source.readframes(source.getnframes()))
+                pcm = work / "chapter.pcm"
+                with wave.open(wav, "rb") as source, pcm.open("wb") as output:
+                    for chunk in _wav_chunks(source):
+                        output.write(chunk)
                 export_pcm_file_to_audio(str(pcm), str(mp3), "mp3", SAMPLE_RATE, 2, 1)
                 set_audio_tags(str(mp3), AudioTags(
                     title=chapter_title, author=book.author, book_title=book.title, idx=number,
@@ -233,6 +259,8 @@ def compile_book(
             (staged / "desc.txt").write_text(book.description, encoding="utf-8")
         files = sorted([p.name for p in staged.iterdir()] + [MARKER])
         (staged / MARKER).write_text(json.dumps({"files": files, "voices": voices, "speed": speed}, indent=2))
+        if cancelled():
+            raise Cancelled
         _publish(staged, target)
     finally:
         shutil.rmtree(work, ignore_errors=True)
