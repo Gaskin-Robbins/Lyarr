@@ -1,10 +1,17 @@
 import shutil
 import time
+from pathlib import Path
+from struct import unpack_from
+from zipfile import ZIP_DEFLATED, ZipFile
+from zlib import error as ZlibError
 
 import pytest
 from conftest import SAMPLE
 from fastapi.testclient import TestClient
 
+from lyarr import projects
+from lyarr.characters import NARRATOR
+from lyarr.voices import default_assignments
 from lyarr.web import create_app
 
 
@@ -40,6 +47,90 @@ def test_review_then_compile(client, fake_piper):
     assert "metadata.json" in done["files"]
     assert client.get(f"/api/projects/{pid}/files/metadata.json").json()["title"] == "The Lantern at Saltmarsh"
     assert "en_US-kathleen-low" in {voice for voice, _ in fake_piper}
+    (Path(done["output"]) / "metadata.json").unlink()
+    refreshed = client.get(f"/api/projects/{pid}").json()
+    assert "metadata.json" not in refreshed["files"] and refreshed["missing_files"] == 1
+    assert client.get(f"/api/projects/{pid}/files/metadata.json").status_code == 404
+
+
+def test_library_has_metadata_before_analysis(client, settings):
+    (settings.library / "outside.epub").symlink_to(SAMPLE)
+    book, = client.get("/api/library").json()
+    assert book["title"] == "The Lantern at Saltmarsh"
+    assert book["author"]
+    assert book["status"] == "" and not book["uploaded"]
+
+
+def test_library_handles_corrupt_compressed_metadata(client, settings):
+    path = settings.library / "corrupt.epub"
+    member = "META-INF/container.xml"
+    with ZipFile(path, "w", compression=ZIP_DEFLATED) as epub:
+        epub.writestr(member, "<container/>")
+        header = epub.getinfo(member).header_offset
+    data = bytearray(path.read_bytes())
+    name_size, extra_size = unpack_from("<HH", data, header + 26)
+    data[header + 30 + name_size + extra_size] = 0b111  # Reserved DEFLATE block type
+    path.write_bytes(data)
+    with ZipFile(path) as epub, pytest.raises(ZlibError):
+        epub.read(member)
+
+    response = client.get("/api/library")
+    assert response.status_code == 200
+    corrupt, valid = response.json()
+    assert (corrupt["name"], corrupt["title"], corrupt["author"]) == ("corrupt", "", "")
+    assert valid["title"] == "The Lantern at Saltmarsh"
+
+
+def test_save_voices_without_compiling(client):
+    pid, state = analyzed(client)
+    url = f"/api/projects/{pid}/voices"
+    selection = {"Pip": "en_US-kathleen-low"}
+    saved = client.patch(url, json={"voices": selection})
+    assert saved.status_code == 200
+    assert saved.json()["voices"] == state["voices"] | selection
+    reopened = client.get(f"/api/projects/{pid}").json()
+    assert reopened["voices"] == saved.json()["voices"] and reopened["status"] == "ready"
+    assert client.patch(url, json={"voices": {}}).json()["voices"] == reopened["voices"]
+    assert client.patch(url, json={"voices": {"Pip": "bad"}}).status_code == 400
+    assert client.patch(url, json={"voices": {"Someone else": selection["Pip"]}}).status_code == 400
+    assert client.patch("/api/projects/missing/voices", json={"voices": selection}).status_code == 404
+    assert client.get(f"/api/projects/{pid}").json()["voices"] == reopened["voices"]
+
+
+def test_reanalysis_keeps_voices_for_the_returning_cast(client, monkeypatch):
+    pid, state = analyzed(client)
+    returning = {NARRATOR: "en_US-kathleen-low", "Pip": "en_US-libritts_r-medium#1"}
+    removed = next(c for c in state["cast"] if c["name"] == "Tobias Fenn")
+    choices = returning | {removed["id"]: "en_US-amy-medium"}
+    assert client.patch(f"/api/projects/{pid}/voices", json={"voices": choices}).status_code == 200
+
+    revised_cast = [c if c != removed else {**c, "name": "New character", "id": "new"} for c in state["cast"]]
+    monkeypatch.setattr(projects, "summarize", lambda *_: revised_cast)
+    assert client.post("/api/projects", json={"path": "sample.epub"}).json()["id"] == pid
+    result = wait(client, pid, "ready")
+    defaults = default_assignments(revised_cast, state["book"]["language"])
+    retained = {c["id"]: state["voices"][c["id"]] for c in revised_cast if c["id"] in state["voices"]}
+    assert result["voices"] == defaults | retained | returning
+    assert removed["id"] not in result["voices"]
+
+
+def test_reanalysis_uses_new_voice_catalog_when_book_language_changes(client, settings):
+    pid, _ = analyzed(client)
+    choices = {NARRATOR: "en_US-kathleen-low", "Pip": "en_US-libritts_r-medium#1"}
+    assert client.patch(f"/api/projects/{pid}/voices", json={"voices": choices}).status_code == 200
+
+    with ZipFile(SAMPLE) as source, ZipFile(settings.library / "sample.epub", "w") as replacement:
+        for member in source.infolist():
+            content = source.read(member)
+            if member.filename.endswith(".opf"):
+                content = content.replace(b"<dc:language>en-US</dc:language>", b"<dc:language>fr-FR</dc:language>")
+            replacement.writestr(member, content)
+
+    assert client.post("/api/projects", json={"path": "sample.epub"}).json()["id"] == pid
+    result = wait(client, pid, "ready")
+    assert result["book"]["language"] == "fr-FR"
+    assert {NARRATOR, "Pip"} <= {c["id"] for c in result["cast"]}
+    assert result["voices"] == default_assignments(result["cast"], "fr-FR")
 
 
 def test_upload(client):
@@ -54,6 +145,22 @@ def test_upload(client):
     assert client.post("/api/upload", files={"file": ("x.txt", b"x")}).status_code == 400
 
 
+def test_remove_corrupt_upload_but_not_library_book(client, settings):
+    pid = client.post("/api/upload", files={"file": ("damaged.epub", b"not a zip")}).json()["id"]
+    broken = wait(client, pid, "error")
+    assert broken["error"] == "Could not read this EPUB. The file may be damaged; try another copy."
+    uploaded = next(b for b in client.get("/api/library").json() if b["id"] == pid)
+    assert uploaded["uploaded"] and not uploaded["title"] and uploaded["status"] == "error"
+    assert client.delete(f"/api/projects/{pid}").status_code == 204
+    assert not Path(uploaded["path"]).exists()
+    assert client.get(f"/api/projects/{pid}").status_code == 404
+    assert client.delete(f"/api/projects/{pid}").status_code == 404
+    external, _ = analyzed(client)
+    assert client.delete(f"/api/projects/{external}").status_code == 400
+    assert (settings.library / "sample.epub").is_file()
+    assert [b["id"] for b in client.get("/api/library").json()] == [external]
+
+
 def test_rejects_bad_requests(client):
     assert client.post("/api/projects", json={"path": "../../etc/x.epub"}).status_code == 400
     assert client.post("/api/projects", json={"path": "missing.epub"}).status_code == 404
@@ -62,6 +169,22 @@ def test_rejects_bad_requests(client):
     body = {"voices": {"Pip": "bad"}, "chapters": [1], "speed": 1, "format": "m4b"}
     assert client.post(f"/api/projects/{pid}/compile", json=body).status_code == 400
     assert client.get(f"/api/projects/{pid}/files/state.json").status_code == 404
+    assert client.post(f"/api/projects/{pid}/compile", json={"voices": {}, "chapters": []}).json() == {
+        "detail": "Select at least one chapter.",
+    }
+
+
+@pytest.mark.parametrize("speed", [0, 0.49, 2.01])
+def test_rejects_out_of_range_speed_for_preview_and_compile(client, speed):
+    responses = [
+        client.post("/api/voices/preview", json={"voice": "en_US-amy-medium", "text": "Hello.", "speed": speed}),
+        client.post("/api/projects/unknown/compile", json={"voices": {}, "chapters": [1], "speed": speed}),
+    ]
+    for response in responses:
+        assert response.status_code == 422
+        error, = response.json()["detail"]
+        assert error["loc"] == ["body", "speed"]
+        assert error["ctx"] == ({"ge": 0.5} if speed < 0.5 else {"le": 2})
 
 
 def test_preview_and_static(client):

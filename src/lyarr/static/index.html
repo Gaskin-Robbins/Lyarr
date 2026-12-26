@@ -19,14 +19,31 @@
     <aside>
       <h2>Library</h2>
       <p class="muted" id="library-path"></p>
-      <input id="search" type="search" placeholder="Filter books">
+      <div class="filters">
+        <input id="search" type="search" aria-label="Search books" placeholder="Title, author or filename">
+        <div class="filter-status">
+          <label for="status-filter">Status</label>
+          <select id="status-filter">
+            <option value="all">All statuses</option>
+            <option value="">Not analyzed</option>
+            <option value="queued">Queued</option>
+            <option value="analyzing">Analyzing</option>
+            <option value="ready">Ready for review</option>
+            <option value="compiling">Compiling</option>
+            <option value="done">Done</option>
+            <option value="error">Error</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+        <button id="clear-filters" class="ghost" type="button" hidden>Clear filters</button>
+      </div>
       <ul id="library"></ul>
       <label class="upload">Upload an EPUB<input id="upload" type="file" accept=".epub"></label>
       <label class="check" id="ollama-row" hidden><input id="use-ollama" type="checkbox" checked> <span></span></label>
       <button id="rescan" class="ghost" type="button">Refresh</button>
     </aside>
     <main>
-      <p id="error" class="error" hidden></p>
+      <p id="error" class="error" role="alert" hidden></p>
       <section id="empty">
         <h2>Pick a book</h2>
         <p>Choose an EPUB from the library or upload one. Lyarr finds the narrator and characters, you review them
@@ -42,13 +59,14 @@
           <button id="reanalyze" class="ghost" type="button">Analyze again</button>
         </div>
         <div id="status" hidden>
-          <p id="message"></p>
-          <progress id="bar"></progress>
+          <p id="message" role="status"></p>
+          <progress id="bar" aria-label="Processing progress"></progress>
           <button id="cancel" class="ghost" type="button">Cancel</button>
         </div>
         <div id="result" hidden>
           <h3>Ready for Audiobookshelf</h3>
           <p><code id="output"></code></p>
+          <p id="missing-files" class="muted" hidden>Some output files are missing. Compile again to replace them.</p>
           <ul id="files"></ul>
         </div>
         <div id="review" hidden>
