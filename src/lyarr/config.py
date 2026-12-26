@@ -1,3 +1,4 @@
+import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,9 +14,13 @@ class Settings:
     abs_url: str = ""
     abs_token: str = ""
     abs_library_id: str = ""
+    ollama_timeout: float = 900
 
     @classmethod
     def from_env(cls, env=os.environ) -> "Settings":
+        ollama_timeout = float(env.get("LYARR_OLLAMA_TIMEOUT") or 900)
+        if not (math.isfinite(ollama_timeout) and ollama_timeout > 0):
+            raise ValueError("LYARR_OLLAMA_TIMEOUT must be a positive number of seconds")
         data = Path(env.get("LYARR_DATA") or "~/.lyarr").expanduser().resolve()
         return cls(
             library=Path(env.get("LYARR_LIBRARY") or data / "books").expanduser().resolve(),
@@ -26,6 +31,7 @@ class Settings:
             abs_url=(env.get("LYARR_ABS_URL") or "").rstrip("/"),
             abs_token=env.get("LYARR_ABS_TOKEN") or "",
             abs_library_id=env.get("LYARR_ABS_LIBRARY_ID") or "",
+            ollama_timeout=ollama_timeout,
         )
 
     @property

@@ -1,10 +1,13 @@
 """Turn attributed chapters into an Audiobookshelf book folder."""
 
+import contextlib
 import json
+import os
 import re
 import shutil
 import tempfile
 import wave
+from collections.abc import Iterator
 from pathlib import Path
 
 from audiobook_generator.core.audio_io import export_pcm_file_to_audio
@@ -13,18 +16,57 @@ from audiobook_generator.core.audio_tags import AudioTags
 from audiobook_generator.core.cover_image import CoverImage
 from audiobook_generator.utils.utils import set_audio_tags
 
-from .book import Book
+from .book import Book, normalize_cover_mime
 from .characters import NARRATOR, UNKNOWN
 from .synth import SAMPLE_RATE, PiperSynth
 from .voices import parse_voice, voice_label
 
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+
 MARKER = ".lyarr.json"
+STAGING = ".lyarr-staging"
 AUDIO_SUFFIXES = {".m4b", ".m4a", ".mp3", ".flac", ".ogg", ".opus", ".aac"}
 _UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
 
 
 class Cancelled(Exception):
     pass
+
+
+def _lock(folder: Path, *, wait: bool) -> int | None:
+    """Lock a staging folder until the descriptor is closed or the process dies. None when it cannot be locked."""
+    if fcntl is None:
+        return None
+    try:
+        descriptor = os.open(folder, os.O_RDONLY)
+    except OSError:
+        return None
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(descriptor)
+        return None
+    return descriptor
+
+
+def clear_stale_staging(output_root: Path) -> None:
+    """Remove what killed compiles left behind, keeping the folders of compiles that are still running."""
+    staging_root = output_root / STAGING
+    with contextlib.suppress(OSError):
+        for work in list(staging_root.iterdir()):
+            if (lock := _lock(work, wait=False)) is None:
+                continue
+            try:
+                with contextlib.suppress(OSError):
+                    # An empty folder may belong to a compile that has not locked it yet.
+                    if any(work.iterdir()):
+                        shutil.rmtree(work, ignore_errors=True)
+            finally:
+                os.close(lock)
+        staging_root.rmdir()
 
 
 def safe_name(value: str, fallback: str = "Unknown") -> str:
@@ -68,6 +110,10 @@ def _silence(seconds: float) -> bytes:
     return b"\0\0" * int(SAMPLE_RATE * seconds)
 
 
+def _wav_chunks(source: wave.Wave_read) -> Iterator[bytes]:
+    return iter(lambda: source.readframes(65536), b"")
+
+
 def _write_chapter(path: Path, parts: list[tuple[Path, bool]]) -> float:
     with wave.open(str(path), "wb") as output:
         output.setnchannels(1)
@@ -78,36 +124,54 @@ def _write_chapter(path: Path, parts: list[tuple[Path, bool]]) -> float:
             if index:
                 output.writeframes(_silence(0.4 if starts_paragraph else 0.12))
             with wave.open(str(part), "rb") as source:
-                output.writeframes(source.readframes(source.getnframes()))
+                for chunk in _wav_chunks(source):
+                    output.writeframesraw(chunk)
         output.writeframes(_silence(0.9))
         return output.getnframes() / SAMPLE_RATE
 
 
 def _metadata(book: Book, narrators: list[str], chapters: list[dict]) -> dict:
     series = [f"{book.series} #{book.series_index}" if book.series_index else book.series] if book.series else []
+    year = re.search(r"(?<!\d)\d{4}(?!\d)", book.published)
     return {
-        "tags": [], "chapters": chapters, "title": book.title, "subtitle": None, "authors": [book.author],
+        "tags": [], "chapters": chapters, "title": book.title, "subtitle": None,
+        "authors": [book.author] if book.author else [],
         "narrators": narrators, "series": series, "genres": book.genres,
-        "publishedYear": book.published[:4] or None, "publishedDate": book.published or None,
+        "publishedYear": year[0] if year else None, "publishedDate": book.published or None,
         "publisher": book.publisher or None, "description": book.description or None, "isbn": book.isbn or None,
         "asin": None, "language": book.language, "explicit": False, "abridged": False,
     }
 
 
+def _owned(path: Path, names: set[str], target: Path) -> bool:
+    return path.name in names or any(new.exists() and path.samefile(new) for new in (target / n for n in names))
+
+
 def _publish(staged: Path, target: Path) -> None:
-    previous = target / MARKER
-    ours = set(json.loads(previous.read_text())["files"]) if previous.is_file() else set()
+    marker = target / MARKER
+    previous = json.loads(marker.read_text()) if marker.is_file() else {"files": []}
+    ours = set(previous["files"])
     if target.is_dir():
-        foreign = [p.name for p in target.iterdir() if p.suffix.lower() in AUDIO_SUFFIXES and p.name not in ours]
+        foreign = [
+            p.name for p in target.iterdir() if p.suffix.lower() in AUDIO_SUFFIXES and not _owned(p, ours, target)
+        ]
         if foreign:
             raise FileExistsError(f"{target} already holds audio not made by Lyarr ({foreign[0]}); not overwriting")
     target.mkdir(parents=True, exist_ok=True)
     names = {p.name for p in staged.iterdir()}
-    for name in ours - names:
-        (target / Path(name).name).unlink(missing_ok=True)
+    if ours != names:
+        partial = marker.with_suffix(".partial")
+        partial.write_text(json.dumps({**previous, "files": sorted(ours | names)}))
+        partial.replace(marker)
     # Audio goes last so a watching Audiobookshelf sees the metadata first.
     for path in sorted(staged.iterdir(), key=lambda p: (p.suffix.lower() in AUDIO_SUFFIXES, p.name)):
-        path.replace(target / path.name)
+        if path.name != MARKER:
+            path.replace(target / path.name)
+    for name in ours - names:
+        old = target / Path(name).name
+        if old.exists() and not _owned(old, names, target):
+            old.unlink(missing_ok=True)
+    (staged / MARKER).replace(marker)
 
 
 def compile_book(
@@ -131,9 +195,10 @@ def compile_book(
 
     target = book_folder(output_root, book)
     output_root.mkdir(parents=True, exist_ok=True)
-    staging_root = output_root / ".lyarr-staging"
+    staging_root = output_root / STAGING
     staging_root.mkdir(exist_ok=True)
     work = Path(tempfile.mkdtemp(dir=staging_root))
+    lock = _lock(work, wait=True)  # before anything is written, see clear_stale_staging
     try:
         staged = work / "book"
         staged.mkdir()
@@ -155,11 +220,14 @@ def compile_book(
                             "title": chapter.title})
             start += duration
 
+        if cancelled():
+            raise Cancelled
         progress(total, total, "Packaging for Audiobookshelf")
         title = safe_name(book.title, "Untitled")
         cover = None
+        cover_mime = normalize_cover_mime(book.cover_mime)
         if book.cover:
-            suffix = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}.get(book.cover_mime)
+            suffix = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}.get(cover_mime)
             if suffix:
                 cover = staged / f"cover{suffix}"
                 cover.write_bytes(book.cover)
@@ -171,14 +239,18 @@ def compile_book(
         else:
             width = max(2, len(str(len(audio))))
             for number, chapter_title, wav in audio:
-                mp3 = staged / f"{number:0{width}d} - {safe_name(chapter_title, 'Chapter')[:80]}.mp3"
-                with wave.open(wav, "rb") as source:
-                    pcm = work / "chapter.pcm"
-                    pcm.write_bytes(source.readframes(source.getnframes()))
+                if cancelled():
+                    raise Cancelled
+                chapter_name = safe_name(chapter_title, "Chapter")[:80].rstrip(" .") or "Chapter"
+                mp3 = staged / f"{number:0{width}d} - {chapter_name}.mp3"
+                pcm = work / "chapter.pcm"
+                with wave.open(wav, "rb") as source, pcm.open("wb") as output:
+                    for chunk in _wav_chunks(source):
+                        output.write(chunk)
                 export_pcm_file_to_audio(str(pcm), str(mp3), "mp3", SAMPLE_RATE, 2, 1)
                 set_audio_tags(str(mp3), AudioTags(
                     title=chapter_title, author=book.author, book_title=book.title, idx=number,
-                    cover=CoverImage(book.cover, book.cover_mime) if cover else None))
+                    cover=CoverImage(book.cover, cover_mime) if cover else None))
 
         (staged / "metadata.json").write_text(
             json.dumps(_metadata(book, narrators, markers), indent=2, ensure_ascii=False), encoding="utf-8")
@@ -187,9 +259,13 @@ def compile_book(
             (staged / "desc.txt").write_text(book.description, encoding="utf-8")
         files = sorted([p.name for p in staged.iterdir()] + [MARKER])
         (staged / MARKER).write_text(json.dumps({"files": files, "voices": voices, "speed": speed}, indent=2))
+        if cancelled():
+            raise Cancelled
         _publish(staged, target)
     finally:
         shutil.rmtree(work, ignore_errors=True)
+        if lock is not None:
+            os.close(lock)
         try:
             staging_root.rmdir()
         except OSError:

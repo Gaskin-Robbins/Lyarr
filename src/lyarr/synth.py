@@ -52,8 +52,12 @@ class PiperSynth:
             piper_length_scale=round(1 / speed, 3), output_format="wav", language=self.language,
         ))
         partial = output.with_suffix(".partial.wav")
-        provider.text_to_speech(text, str(partial), AudioTags(title="", author="", book_title="", idx=0))
-        partial.replace(output)
+        try:
+            provider.text_to_speech(text, str(partial), AudioTags(title="", author="", book_title="", idx=0))
+            partial.replace(output)
+        except BaseException:
+            partial.unlink(missing_ok=True)
+            raise
 
     def cached(self, text: str, voice: str, speed: float, cache: Path) -> Path:
         cache.mkdir(parents=True, exist_ok=True)

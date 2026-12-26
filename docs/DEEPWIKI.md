@@ -3,23 +3,23 @@
 <details>
 <summary>Relevant source files</summary>
 
-- [README.md](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/README.md)
-- [pyproject.toml](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/pyproject.toml)
-- [src/lyarr/cli.py](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/cli.py)
-- [src/lyarr/web.py](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/web.py)
-- [src/lyarr/projects.py](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/projects.py)
-- [src/lyarr/book.py](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/book.py)
-- [src/lyarr/characters.py](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/characters.py)
-- [src/lyarr/ollama.py](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/ollama.py)
-- [src/lyarr/voices.py](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/voices.py)
-- [src/lyarr/synth.py](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/synth.py)
-- [src/lyarr/compile.py](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/compile.py)
-- [src/lyarr/config.py](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/config.py)
-- [src/lyarr/static/app.js](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/static/app.js)
+- [README.md](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/README.md)
+- [pyproject.toml](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/pyproject.toml)
+- [src/lyarr/cli.py](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/cli.py)
+- [src/lyarr/web.py](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/web.py)
+- [src/lyarr/projects.py](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/projects.py)
+- [src/lyarr/book.py](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/book.py)
+- [src/lyarr/characters.py](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/characters.py)
+- [src/lyarr/ollama.py](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/ollama.py)
+- [src/lyarr/voices.py](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/voices.py)
+- [src/lyarr/synth.py](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/synth.py)
+- [src/lyarr/compile.py](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/compile.py)
+- [src/lyarr/config.py](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/config.py)
+- [src/lyarr/static/app.js](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/static/app.js)
 
 </details>
 
-Source links point to commit `9fcd3a1`, so their line numbers stay accurate as `main` moves on.
+Source links point to commit `132b185`, so their line numbers stay accurate as `main` moves on.
 
 **Contents:** [Overview](#project-overview) · [Architecture](#system-architecture) · [Pipeline](#audiobook-generation-pipeline) · [EPUB parsing](#epub-parsing-and-metadata) · [Characters](#character-identification-and-attribution) · [Voices and synthesis](#voices-and-synthesis) · [Compiling](#compiling-and-publishing) · [Web app and CLI](#web-application-and-cli) · [Getting started](#getting-started) · [Configuration](#configuration-reference) · [Testing](#testing) · [Glossary](#glossary)
 
@@ -27,7 +27,7 @@ Source links point to commit `9fcd3a1`, so their line numbers stay accurate as `
 
 Lyarr is a Python application that turns an EPUB into a multi-voice audiobook laid out for [Audiobookshelf](https://github.com/advplyr/audiobookshelf). It finds the narrator and the characters, ranks them by how many words each one voices, lets you give each a [Piper](https://github.com/OHF-Voice/piper1-gpl) voice, and compiles an M4B with chapter markers or one MP3 per chapter. It builds on [p0n1/epub_to_audiobook](https://github.com/p0n1/epub_to_audiobook) for EPUB parsing, the Piper provider and M4B packaging.
 
-Sources: [README.md:7-9](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/README.md#L7-L9), [pyproject.toml:11-21](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/pyproject.toml#L11-L21)
+Sources: [README.md:7-9](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/README.md#L7-L9), [pyproject.toml:11-21](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/pyproject.toml#L11-L21)
 
 ## System architecture
 
@@ -70,7 +70,7 @@ flowchart TD
     COMP --> UP
 ```
 
-Sources: [src/lyarr/cli.py:14-61](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/cli.py#L14-L61), [src/lyarr/web.py:43-160](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/web.py#L43-L160), [src/lyarr/projects.py:31-56](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/projects.py#L31-L56)
+Sources: [src/lyarr/cli.py:14-63](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/cli.py#L14-L63), [src/lyarr/web.py:45-175](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/web.py#L45-L175), [src/lyarr/projects.py:36-64](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/projects.py#L36-L64)
 
 ### Interface to code mapping
 
@@ -83,7 +83,7 @@ Sources: [src/lyarr/cli.py:14-61](https://github.com/Gaskin-Robbins/Lyarr/blob/9
 | Stop a job | `POST /api/projects/{id}/cancel` | `Projects.cancel` |
 | Download the result | `GET /api/projects/{id}/files/{name}` | `download` in `web.py` |
 
-Sources: [src/lyarr/web.py:72-157](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/web.py#L72-L157), [src/lyarr/projects.py:123-140](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/projects.py#L123-L140)
+Sources: [src/lyarr/web.py:77-172](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/web.py#L77-L172), [src/lyarr/projects.py:148-165](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/projects.py#L148-L165)
 
 ## Audiobook generation pipeline
 
@@ -108,15 +108,15 @@ sequenceDiagram
     P-->>W: status done, file list
 ```
 
-A project moves through `queued`, `analyzing`, `ready`, `queued`, `compiling` and `done`, or ends in `error` or `cancelled`. Jobs run one at a time. After a restart, any job that was queued or running is marked as an error so you can run it again.
+A project moves through `queued`, `analyzing`, `ready`, `queued`, `compiling` and `done`, or ends in `error` or `cancelled`. Jobs run one at a time. After a restart, any job that was queued or running is marked as an error so you can run it again, and leftover staging folders are cleared. Compiling is refused if the EPUB changed since it was analyzed.
 
-Sources: [src/lyarr/projects.py:73-85](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/projects.py#L73-L85), [src/lyarr/projects.py:113-183](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/projects.py#L113-L183)
+Sources: [src/lyarr/projects.py:95-110](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/projects.py#L95-L110), [src/lyarr/projects.py:138-217](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/projects.py#L138-L217)
 
 ## EPUB parsing and metadata
 
-`load_book` uses the upstream parser with footnote and URL removal, splits each chapter into paragraphs, and collects title, author, language, description, publisher, date, ISBN, series, subjects and cover. If the EPUB has no cover, a `cover.jpg` beside it is used. A book with no readable text is rejected.
+`load_book` uses the upstream parser with footnote and URL removal, splits each chapter into paragraphs, and collects title, author, language, description, publisher, date, ISBN, series, subjects and cover. If the EPUB has no cover, a `cover.jpg`, `.jpeg`, `.png` or `.webp` beside it is used. A book with no readable text is rejected.
 
-Sources: [src/lyarr/book.py:47-102](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/book.py#L47-L102)
+Sources: [src/lyarr/book.py:59-119](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/book.py#L59-L119)
 
 ## Character identification and attribution
 
@@ -131,13 +131,13 @@ Sources: [src/lyarr/book.py:47-102](https://github.com/Gaskin-Robbins/Lyarr/blob
 
 Anything left is **Unattributed lines**. `summarize` merges aliases that are unambiguous, then orders the cast by words voiced.
 
-Sources: [src/lyarr/characters.py:76-105](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/characters.py#L76-L105), [src/lyarr/characters.py:215-285](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/characters.py#L215-L285), [src/lyarr/characters.py:306-367](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/characters.py#L306-L367)
+Sources: [src/lyarr/characters.py:86-115](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/characters.py#L86-L115), [src/lyarr/characters.py:235-308](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/characters.py#L235-L308), [src/lyarr/characters.py:334-407](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/characters.py#L334-L407)
 
 ### Optional Ollama refinement
 
-With `LYARR_OLLAMA_URL` set, the book is sent to your Ollama server in passages of about 5,000 characters. The model only labels numbered quotes; it never rewrites text. A name that does not occur in the book is discarded. If the server or model is unavailable, or three passages in a row fail, the offline guesses stand and the UI says so.
+With `LYARR_OLLAMA_URL` set, the book is sent to your Ollama server in passages of about 5,000 characters. The model only labels numbered quotes; it never rewrites text. A name that does not occur in the book is discarded. If the server or model is unavailable, answers too slowly or with invalid JSON, the affected passages keep the offline guesses and the UI says so. After three failures in a row the rest of the book is not sent.
 
-Sources: [src/lyarr/ollama.py:17-58](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/ollama.py#L17-L58), [src/lyarr/ollama.py:101-148](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/ollama.py#L101-L148)
+Sources: [src/lyarr/ollama.py:17-59](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/ollama.py#L17-L59), [src/lyarr/ollama.py:102-165](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/ollama.py#L102-L165)
 
 ## Voices and synthesis
 
@@ -147,7 +147,7 @@ A voice ID is a Piper model name such as `en_US-lessac-medium`, with `#N` added 
 
 Voice models download on first use and have their own licenses: see [Piper voice models](../THIRD_PARTY_NOTICES.md#piper-voice-models).
 
-Sources: [src/lyarr/voices.py:24-35](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/voices.py#L24-L35), [src/lyarr/voices.py:72-88](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/voices.py#L72-L88), [src/lyarr/synth.py:18-64](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/synth.py#L18-L64)
+Sources: [src/lyarr/voices.py:24-35](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/voices.py#L24-L35), [src/lyarr/voices.py:72-88](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/voices.py#L72-L88), [src/lyarr/synth.py:18-68](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/synth.py#L18-L68)
 
 ## Compiling and publishing
 
@@ -165,19 +165,19 @@ Sources: [src/lyarr/voices.py:24-35](https://github.com/Gaskin-Robbins/Lyarr/blo
 
 The cover and `desc.txt` appear only when the EPUB provides them. The book is assembled in a staging folder and moved into place at the end, audio last. Lyarr replaces only the files it recorded and refuses to write into a folder that holds other audio. If the three `LYARR_ABS_*` settings are present, the web app then asks Audiobookshelf to scan the library.
 
-Sources: [src/lyarr/compile.py:30-64](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/compile.py#L30-L64), [src/lyarr/compile.py:97-197](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/compile.py#L97-L197), [src/lyarr/projects.py:59-70](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/projects.py#L59-L70)
+Sources: [src/lyarr/compile.py:72-106](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/compile.py#L72-L106), [src/lyarr/compile.py:150-273](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/compile.py#L150-L273), [src/lyarr/projects.py:81-92](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/projects.py#L81-L92)
 
 ## Web application and CLI
 
-The UI is plain HTML, CSS and JavaScript with no build step. It polls the project while a job is busy. The server opens only `.epub` files inside the library or upload folder and limits uploads to 200 MB. It has **no authentication**, so keep it on localhost or a network you trust.
+The UI is plain HTML, CSS and JavaScript with no build step. It polls the project while a job is busy. The server opens only `.epub` files inside the library or upload folder and limits uploads to 200 MB. `GET /api/health` fails when the job worker has stopped or the data or output folder is not writable; Ollama does not affect it. The Docker healthcheck uses it. The app has **no authentication**, so keep it on localhost or a network you trust.
 
 | Command | Purpose |
 | --- | --- |
 | `lyarr serve [--host H] [--port P]` | Run the web UI (default `127.0.0.1:8756`) |
 | `lyarr cast BOOK.epub [--no-ollama]` | Print the cast and suggested voices as JSON |
-| `lyarr compile BOOK.epub [--voice NAME=VOICE] [--format m4b\|mp3] [--no-ollama]` | Compile without the UI |
+| `lyarr compile BOOK.epub [--voice NAME=VOICE] [--format m4b\|mp3] [--speed N] [--no-ollama]` | Compile without the UI |
 
-Sources: [src/lyarr/cli.py:14-39](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/cli.py#L14-L39), [src/lyarr/web.py:51-58](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/web.py#L51-L58), [src/lyarr/web.py:100-112](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/web.py#L100-L112), [src/lyarr/static/app.js:105-112](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/static/app.js#L105-L112)
+Sources: [src/lyarr/cli.py:14-40](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/cli.py#L14-L40), [src/lyarr/web.py:56-63](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/web.py#L56-L63), [src/lyarr/web.py:115-127](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/web.py#L115-L127), [src/lyarr/static/app.js:105-112](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/static/app.js#L105-L112)
 
 ## Getting started
 
@@ -190,7 +190,7 @@ LYARR_LIBRARY=examples uv run lyarr serve
 
 Open <http://127.0.0.1:8756> and choose the bundled sample. For Docker, set `BOOKS_PATH` and `AUDIOBOOKS_PATH` in `.env` and run `docker compose -f docker-compose.example.yml up -d --build lyarr`. The image runs as an unprivileged user (uid 1000), so on Linux the audiobooks folder must be writable by it.
 
-Sources: [README.md:13-21](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/README.md#L13-L21), [Dockerfile:8-21](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/Dockerfile#L8-L21)
+Sources: [README.md:13-21](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/README.md#L13-L21), [Dockerfile:8-22](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/Dockerfile#L8-L22)
 
 ## Configuration reference
 
@@ -201,9 +201,10 @@ Sources: [README.md:13-21](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1c
 | `LYARR_OUTPUT` | `$LYARR_DATA/audiobooks` (`/audiobooks` in Docker) | Audiobookshelf library folder |
 | `LYARR_OLLAMA_URL` | unset (off); the Compose example sets the host's Ollama | Ollama server |
 | `LYARR_OLLAMA_MODEL` | `qwen3:8b` | Ollama model |
+| `LYARR_OLLAMA_TIMEOUT` | `900` | Seconds to wait for each Ollama answer |
 | `LYARR_ABS_URL`, `LYARR_ABS_TOKEN`, `LYARR_ABS_LIBRARY_ID` | unset | Audiobookshelf scan after compiling |
 
-Sources: [src/lyarr/config.py:7-33](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/src/lyarr/config.py#L7-L33), [Dockerfile:9](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/Dockerfile#L9)
+Sources: [src/lyarr/config.py:8-39](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/config.py#L8-L39), [Dockerfile:8](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/Dockerfile#L8)
 
 ## Testing
 
@@ -212,9 +213,9 @@ uv run pytest
 uv run ruff check .
 ```
 
-The tests replace Piper and Ollama with fakes, so they need only `ffmpeg`. They cover attribution, compiling, the Ollama fallback and the web API.
+The tests replace Piper and Ollama with fakes, so they need only `ffmpeg`. They cover attribution, ingestion, synthesis, compiling, recovery, the Ollama fallback and the web API. `LYARR_DOCKER_TEST=1 uv run pytest tests/test_docker.py` also builds the image and runs the Compose example; it needs Docker and downloads a voice.
 
-Sources: [tests/conftest.py:13-32](https://github.com/Gaskin-Robbins/Lyarr/blob/9fcd3a1cb8181b409f35592562ac7f4445855198/tests/conftest.py#L13-L32)
+Sources: [tests/conftest.py:13-32](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/tests/conftest.py#L13-L32)
 
 ## Glossary
 

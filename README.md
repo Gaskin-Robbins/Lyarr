@@ -39,6 +39,12 @@ AUDIOBOOKS_PATH=/path/to/audiobooks
 
 Then `docker compose -f docker-compose.example.yml up -d --build lyarr` (leave out `-f` if you renamed or merged the file) and open <http://localhost:8756>.
 
+The container runs as uid 1000, so on a Linux host `AUDIOBOOKS_PATH` must exist and be writable by that user (`sudo chown 1000 /path/to/audiobooks`), and the books must be readable by it. The healthcheck (`/api/health`) reports unhealthy when `/data` or `/audiobooks` is not writable; it does not depend on Ollama.
+
+Ollama running on a Linux host listens only on `127.0.0.1` by default, which containers cannot reach. Start it with `OLLAMA_HOST=0.0.0.0` (and firewall the port from your network), or set `LYARR_OLLAMA_URL` in `.env` to wherever it is reachable.
+
+A job that is running when the container restarts is marked as failed; run it again. Finished jobs, uploads and voices are kept in `lyarr-data`.
+
 Lyarr finds books by scanning `/books`, so anything Chaptarr or Book Bounty drops there appears after **Refresh**. It does not call the Chaptarr API. `/books` is mounted read-only; uploads, voice models and job state live in the `lyarr-data` volume.
 
 ## Output
@@ -64,7 +70,7 @@ For better attribution, point Lyarr at [Ollama](https://ollama.com):
 LYARR_OLLAMA_URL=http://localhost:11434 LYARR_OLLAMA_MODEL=qwen3:8b uv run lyarr serve
 ```
 
-The model only labels numbered quotes and never rewrites book text. Names that do not occur in the book are ignored, and if Ollama is unreachable or the model is missing Lyarr falls back to the offline result and says so.
+The model only labels numbered quotes and never rewrites book text. Names that do not occur in the book are ignored, and if Ollama is unreachable, too slow, answers with invalid JSON or the model is missing, Lyarr falls back to the offline result and says so.
 
 ## Settings
 
@@ -75,6 +81,7 @@ The model only labels numbered quotes and never rewrites book text. Names that d
 | `LYARR_OUTPUT` | `$LYARR_DATA/audiobooks` | Audiobookshelf library folder |
 | `LYARR_OLLAMA_URL` | unset (off) | Ollama server |
 | `LYARR_OLLAMA_MODEL` | `qwen3:8b` | Ollama model |
+| `LYARR_OLLAMA_TIMEOUT` | `900` | Seconds to wait for each Ollama answer |
 | `LYARR_ABS_URL`, `LYARR_ABS_TOKEN`, `LYARR_ABS_LIBRARY_ID` | unset | Scan Audiobookshelf after compiling |
 
 Lyarr has no authentication. `serve` listens on `127.0.0.1` unless you pass `--host`.
@@ -86,7 +93,7 @@ uv run pytest
 uv run ruff check .
 ```
 
-The tests use a fake synthesizer and a fake Ollama, so they need only `ffmpeg`. `examples/make_sample_epub.py` regenerates the sample book.
+The tests use a fake synthesizer and a fake Ollama, so they need only `ffmpeg`. `LYARR_DOCKER_TEST=1 uv run pytest tests/test_docker.py` also builds the image and runs the Compose example; it needs Docker and downloads a voice from Hugging Face. `examples/make_sample_epub.py` regenerates the sample book.
 
 ## License
 

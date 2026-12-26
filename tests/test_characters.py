@@ -3,7 +3,7 @@ from collections import Counter
 from conftest import SAMPLE
 
 from lyarr.book import Chapter, load_book
-from lyarr.characters import NARRATOR, UNKNOWN, merge_aliases, split_book, split_quotes, summarize
+from lyarr.characters import NARRATOR, UNKNOWN, find_names, merge_aliases, split_book, split_quotes, summarize
 
 
 def cast_of(*paragraphs):
@@ -66,3 +66,90 @@ def test_shared_surname_is_not_merged_when_ambiguous():
 def test_titles_of_the_other_gender_are_not_merged():
     mapping = merge_aliases(Counter({"Mr. Fenn": 3, "Mrs. Fenn": 2}), {})
     assert mapping == {"Mr. Fenn": "Mr. Fenn", "Mrs. Fenn": "Mrs. Fenn"}
+
+
+def test_mrs_and_miss_with_the_same_surname_are_not_merged():
+    _, cast = cast_of("“On my word!” said Mrs. Bennet.", "“I am going out,” said Miss Lydia Bennet.")
+    assert set(cast) == {NARRATOR, "Mrs. Bennet", "Miss Lydia Bennet"}
+
+
+def test_a_place_does_not_become_a_speaker_or_an_alias():
+    text = [
+        "Mr. Baker walked along Baker Street.",
+        "“Thank you,” answered Mr. Baker.",
+        "“Of course,” said Baker.",
+        "“I'll be there,” said Baker.",
+        "Baker Street said nothing.",
+    ]
+    assert find_names([Chapter(1, "One", text)]) == {"Baker", "Mr. Baker"}
+    paragraphs, cast = cast_of(*text)
+    assert [p.speaker for p in paragraphs[1:4]] == ["Mr. Baker"] * 3
+    assert set(cast) == {NARRATOR, "Mr. Baker"}
+
+
+def test_common_surnames_and_titled_names_survive_the_place_filter():
+    text = [
+        "“Come in,” said Mr. Wood.",
+        "“Thank you,” said Anne Hill.",
+        "“Welcome,” said Mr. Street.",
+        "Baker Street said nothing.",
+    ]
+    names = {"Mr. Wood", "Anne Hill", "Mr. Street"}
+    assert find_names([Chapter(1, "One", text)]) == names
+    _, cast = cast_of(*text)
+    assert set(cast) == {NARRATOR, *names}
+
+
+def test_saint_abbreviation_in_a_name_is_preserved():
+    paragraphs, cast = cast_of(
+        "He attended the college of St. George’s.",
+        "“Who is there?” said he.",
+        "“It was a public slight,” said Lord St. Simon.",
+    )
+    assert [p.speaker for p in paragraphs[1:]] == [UNKNOWN, "Lord St. Simon"]
+    assert set(cast) == {NARRATOR, UNKNOWN, "Lord St. Simon"}
+
+
+def test_name_discovery_ignores_dialogue_and_non_names():
+    text = ["“Having said thus much, I must go. Ann replied yesterday,” said Darcy.", "Having said that, he left."]
+    assert find_names([Chapter(1, "One", text)]) == {"Darcy"}
+    paragraphs, cast = cast_of(*text)
+    assert paragraphs[0].speaker == "Darcy"
+    assert set(cast) == {NARRATOR, "Darcy"}
+
+
+def test_equal_core_alias_ignores_inferred_gender_of_bare_name():
+    mapping = merge_aliases(Counter({"Wickham": 3, "Mr. Wickham": 2}), {"Wickham": "female"})
+    assert mapping == {"Wickham": "Mr. Wickham", "Mr. Wickham": "Mr. Wickham"}
+
+
+def test_gender_inference_keeps_titled_speakers_with_the_same_surname_separate():
+    expected = {"Dr. Smith": "Dr. Smith", "Mr. Smith": "Mr. Smith"}
+    for doctor_lines, mister_lines in ((3, 1), (1, 3)):
+        names = Counter({"Dr. Smith": doctor_lines, "Mr. Smith": mister_lines})
+        assert merge_aliases(names, {"Dr. Smith": "female"}) == expected
+
+
+def test_ambiguous_bare_name_does_not_merge_incompatible_titles():
+    names = Counter({"Bingley": 10, "Miss Bingley": 2, "Mr. Bingley": 1})
+    assert merge_aliases(names, {"Bingley": "male"}) == {name: name for name in names}
+
+
+def test_named_speaker_updates_pronoun_context_but_does_not_leak_between_chapters():
+    chapters = [
+        Chapter(1, "One", ["Mr. Baker sat down.", "“It's late,” said Mr. Wilson.", "“I must go,” said he."]),
+        Chapter(2, "Two", ["“Good morning,” said he."]),
+    ]
+    book, _ = split_book(chapters)
+    assert [p.speaker for p in book[0][1:]] == ["Mr. Wilson", "Mr. Wilson"]
+    assert book[1][0].speaker == UNKNOWN
+
+
+def test_alternating_turn_does_not_update_pronoun_context():
+    paragraphs, _ = cast_of(
+        "“Are we ready?” said Mr. Wilson.",
+        "“Almost,” said Mr. Baker.",
+        "“Take your time.”",
+        "“Ready now,” said he.",
+    )
+    assert [p.speaker for p in paragraphs] == ["Mr. Wilson", "Mr. Baker", "Mr. Wilson", "Mr. Baker"]

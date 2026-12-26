@@ -24,6 +24,7 @@ def main(argv=None) -> int:
         command.add_argument("--no-ollama", action="store_true")
     build.add_argument("--voice", action="append", default=[], metavar="CHARACTER=VOICE")
     build.add_argument("--format", choices=("m4b", "mp3"), default="m4b")
+    build.add_argument("--speed", type=float, default=1.0)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     settings = Settings.from_env()
@@ -55,7 +56,8 @@ def main(argv=None) -> int:
     with tempfile.TemporaryDirectory() as cache:
         target = compile_book(
             book, {int(k): v for k, v in result["paragraphs"].items()}, voices,
-            PiperSynth(settings.voices_dir, book.language), settings.output, Path(cache), audio_format=args.format,
+            PiperSynth(settings.voices_dir, book.language), settings.output, Path(cache),
+            speed=args.speed, audio_format=args.format,
         )
     print(target)
     return 0
