@@ -64,10 +64,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     projects = Projects(settings)
     app = FastAPI(title="Lyarr")
 
+    def is_library_path(path: Path) -> bool:
+        return any(path.is_relative_to(root.resolve()) for root in (settings.library, uploads))
+
     def source_path(value: str) -> Path:
         """Only EPUBs inside the library or the upload folder may be opened."""
         path = (settings.library / value).resolve()
-        if not any(path.is_relative_to(root.resolve()) for root in (settings.library, uploads)):
+        if not is_library_path(path):
             raise HTTPException(400, "Path is outside the library")
         if path.suffix.lower() != ".epub" or not path.is_file():
             raise HTTPException(404, "EPUB not found")
@@ -115,7 +118,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if path.suffix.lower() != ".epub" or hidden or not os.path.isfile(path):
                     continue
                 resolved = path.resolve()
-                if not any(resolved.is_relative_to(allowed) for allowed in (settings.library, uploads)):
+                if not is_library_path(resolved):
                     continue
                 pid = project_id(path)
                 uploaded = root == uploads
@@ -155,7 +158,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.delete("/api/projects/{pid}", status_code=204)
     def remove_upload(pid: str):
         try:
-            projects.remove_upload(pid, uploads)
+            projects.remove_upload(pid, uploads.resolve())
         except KeyError:
             raise HTTPException(404, "Unknown book") from None
         except (RuntimeError, ValueError) as exc:

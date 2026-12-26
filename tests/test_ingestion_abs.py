@@ -147,6 +147,8 @@ def test_reanalyze_uploaded_book_through_symlinked_data_root(settings, tmp_path)
         assert entry["name"] == source.stem
         assert queue_analysis(client, entry["path"]) == pid
         assert wait_for(client, pid, "ready")["book"]["title"] == "Harbor Lights"
+        assert client.delete(f"/api/projects/{pid}").status_code == 204
+        assert client.get("/api/library").json() == []
 
 
 @pytest.mark.parametrize(("suffix", "source_mime", "expected_mime"), [

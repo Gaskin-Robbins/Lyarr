@@ -174,6 +174,7 @@ def test_failed_voice_list_does_not_keep_previous_book_controls(page):
     open_book = library.locator("button:not(.remove)")
     search.fill("first")
     open_book.click()
+    expect(open_book).to_have_class("active")
     expect(choice).to_be_visible()
     old_voice = choice.input_value()
 
