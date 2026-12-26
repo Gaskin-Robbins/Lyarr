@@ -85,7 +85,7 @@ def _write_chapter(path: Path, parts: list[tuple[Path, bool]]) -> float:
 
 def _metadata(book: Book, narrators: list[str], chapters: list[dict]) -> dict:
     series = [f"{book.series} #{book.series_index}" if book.series_index else book.series] if book.series else []
-    year = re.search(r"\b\d{4}\b", book.published)
+    year = re.search(r"(?<!\d)\d{4}(?!\d)", book.published)
     return {
         "tags": [], "chapters": chapters, "title": book.title, "subtitle": None,
         "authors": [book.author] if book.author else [],

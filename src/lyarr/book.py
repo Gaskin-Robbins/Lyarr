@@ -96,6 +96,9 @@ def load_book(path: Path | str) -> Book:
     identifiers = _values(epub_book, "identifier")
     isbn = next((m[0] for i in identifiers if (m := re.search(r"97[89]\d{10}", i.replace("-", "")))), "")
     series, series_index = _series(epub_book)
+    published = next(iter(_values(epub_book, "date")), "")
+    if re.match(r"^\d{4}-\d{2}-\d{2}", published):
+        published = published[:10]
 
     cover = parser.get_book_cover()
     data, mime = (cover.data, normalize_cover_mime(cover.mime)) if cover else (None, "")
@@ -110,7 +113,7 @@ def load_book(path: Path | str) -> Book:
         title=parser.get_book_title().strip(), author=parser.get_book_author().strip(),
         language=(parser.get_book_language() or "en").strip(), description=description,
         publisher=next(iter(_values(epub_book, "publisher")), ""),
-        published=next(iter(_values(epub_book, "date")), "")[:10], isbn=isbn, series=series,
+        published=published, isbn=isbn, series=series,
         series_index=series_index, genres=_values(epub_book, "subject"), cover=data, cover_mime=mime,
         chapters=chapters,
     )

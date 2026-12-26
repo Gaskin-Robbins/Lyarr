@@ -247,6 +247,23 @@ def test_special_character_export_preserves_audiobookshelf_metadata(settings, co
     assert ID3(mp3).getall("APIC")[0].mime == "image/jpeg"
 
 
+@pytest.mark.parametrize(("published", "expected_date"), [
+    ("  January 2025  ", "January 2025"),
+    ("2025年5月", "2025年5月"),
+    ("2025-05-01T10:15:00Z", "2025-05-01"),
+])
+def test_publication_dates_in_export_metadata(settings, fake_piper, published, expected_date):
+    source = write_epub(settings.library / "book.epub", published=published)
+    book = load_book(source)
+    result = analyze(source, settings, False)
+    target = compile_book(book, {int(key): value for key, value in result["paragraphs"].items()},
+                          result["voices"], PiperSynth(settings.voices_dir, book.language),
+                          settings.output, settings.data / "cache")
+    metadata = json.loads((target / "metadata.json").read_text(encoding="utf-8"))
+    assert metadata["publishedDate"] == expected_date
+    assert metadata["publishedYear"] == "2025"
+
+
 def test_export_metadata_does_not_invent_author_or_parse_partial_year(settings, fake_piper):
     source = write_epub(settings.library / "book.epub")
     book = replace(load_book(source), author="", published="12345")
