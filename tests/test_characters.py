@@ -58,6 +58,110 @@ def test_unattributable_line_is_reported_last():
     assert [c["id"] for c in summarize(book, genders)][-1] == UNKNOWN
 
 
+def test_unattributed_opening_turn_uses_later_speakers():
+    paragraphs, _ = cast_of(
+        "“Did it rain last night?",
+        "“The streets are wet.”",
+        "“Only for a moment,” said Ann.",
+        "“I slept through it,” said Tom.",
+    )
+    assert [p.speaker for p in paragraphs] == ["Tom", "Tom", "Ann", "Tom"]
+
+
+def test_lookahead_stays_within_one_dialogue_block_and_respects_address():
+    paragraphs, _ = cast_of(
+        "“Hello.”",
+        "The house was quiet.",
+        "An hour passed.",
+        "The bell rang.",
+        "“Can you hear me, Tom?”",
+        "“I can,” said Ann.",
+        "“So can I,” said Tom.",
+    )
+    assert [p.speaker for p in paragraphs if p.has_quote] == [UNKNOWN, UNKNOWN, "Ann", "Tom"]
+
+
+def test_lookahead_does_not_treat_a_letter_as_a_dialogue_turn():
+    paragraphs, _ = cast_of(
+        "The letter read as follows:",
+        "“Thank you for your hospitality.",
+        "“I hope to see you again soon.”",
+        "“What does it say?” asked Ann.",
+        "“Nothing much,” said Tom.",
+    )
+    assert [p.speaker for p in paragraphs if p.has_quote] == [UNKNOWN, UNKNOWN, "Ann", "Tom"]
+
+
+def test_address_in_a_letter_does_not_attribute_the_next_dialogue_line():
+    for letter in [
+        ["“Dear Tom, do send news.”"],
+        ["“Dear Tom,", "“I hope to hear from you soon, Tom.”"],
+    ]:
+        paragraphs, _ = cast_of(
+            "The letter read as follows:",
+            *letter,
+            "“Now what?”",
+            "“I’m not sure,” said Tom.",
+        )
+        assert [p.speaker for p in paragraphs if p.has_quote] == [UNKNOWN] * (len(letter) + 1) + ["Tom"]
+
+
+def test_direct_address_expects_a_character_who_has_not_spoken_in_the_exchange():
+    paragraphs, _ = cast_of(
+        "“Tom, what do you think?” said Ann.",
+        "Rain fell against the window.",
+        "“It seems fine to me.”",
+        "“Let’s go,” said Tom.",
+    )
+    assert [p.speaker for p in paragraphs if p.has_quote] == ["Ann", "Tom", "Tom"]
+
+
+def test_a_mention_is_not_a_direct_address():
+    paragraphs, _ = cast_of("“Tom was right,” said Ann.", "“Of course.”", "“Yes,” said Tom.")
+    assert [p.speaker for p in paragraphs] == ["Ann", UNKNOWN, "Tom"]
+
+
+def test_a_name_in_a_list_is_not_a_direct_address():
+    for line in ["“I invited Bob, Tom, and Alice,” said Ann.", "“Pick Bob, Tom, Alice, or Jane,” said Ann."]:
+        paragraphs, _ = cast_of(line, "“Of course.”", "“I agree,” said Tom.")
+        assert [p.speaker for p in paragraphs] == ["Ann", UNKNOWN, "Tom"]
+
+
+def test_explicit_tag_takes_priority_over_direct_address():
+    paragraphs, _ = cast_of("“Come here, Tom,” said Ann.", "“I will go first,” said Ann.", "“Fine,” said Tom.")
+    assert [p.speaker for p in paragraphs] == ["Ann", "Ann", "Tom"]
+
+
+def test_direct_address_does_not_override_an_incompatible_pronoun():
+    paragraphs, _ = cast_of("“Come here, Mr. Brown,” said Ann.", "“Now, please,” she said.",
+                            "“I’m coming,” said Mr. Brown.")
+    assert [p.speaker for p in paragraphs] == ["Ann", UNKNOWN, "Mr. Brown"]
+
+
+def test_lookahead_does_not_override_an_incompatible_pronoun():
+    paragraphs, _ = cast_of("“Now, please,” she said.", "“There’s no hurry,” said Ann.",
+                            "“I’m coming,” said Mr. Brown.")
+    assert [p.speaker for p in paragraphs] == [UNKNOWN, "Ann", "Mr. Brown"]
+
+
+def test_preceding_action_does_not_override_an_incompatible_pronoun():
+    paragraphs, _ = cast_of("Mr. Brown adjusted his cuffs.", "“I have news,” she said.", "“Go on,” said Mr. Brown.")
+    assert paragraphs[1].speaker == UNKNOWN
+
+
+def test_preceding_paragraph_attributes_single_character_action():
+    paragraphs, _ = cast_of("Ann set down her cup.", "“I have news.”", "“Listen,” said Ann.")
+    assert paragraphs[1].speaker == "Ann"
+
+
+def test_preceding_paragraph_with_two_characters_is_ambiguous():
+    paragraphs, _ = cast_of("Ann waited by Tom.", "“Hello.”", "“Listen,” said Ann.", "“And?” said Tom.")
+    assert paragraphs[1].speaker == "Tom"
+    paragraphs, _ = cast_of("Ann waited by Tom.", "“Hello.”", "“Listen,” said Ann.",
+                            "Silence fell.", "The bell rang.", "The door opened.", "“And?” said Tom.")
+    assert paragraphs[1].speaker == UNKNOWN
+
+
 def test_shared_surname_is_not_merged_when_ambiguous():
     mapping = merge_aliases(Counter({"Mara Quill": 3, "Elias Quill": 2, "Quill": 1}), {})
     assert mapping["Quill"] == "Quill"

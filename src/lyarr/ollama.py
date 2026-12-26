@@ -1,7 +1,7 @@
 """Optional dialogue attribution by a local Ollama model.
 
-The model only labels numbered quotes; it never rewrites book text. Anything it leaves out or gets wrong in an
-obvious way keeps the offline guess.
+The model only labels unattributed quotes; it never rewrites book text. Anything it leaves out or gets wrong in an
+obvious way remains unattributed.
 """
 
 import json
@@ -15,7 +15,7 @@ from .characters import NARRATOR, UNKNOWN, Paragraph
 logger = logging.getLogger(__name__)
 
 CHUNK_CHARS = 5000
-CONTEXT_PARAGRAPHS = 4
+CONTEXT_PARAGRAPHS = 3
 MAX_CONSECUTIVE_FAILURES = 3
 CONNECT_TIMEOUT = 10
 
@@ -36,7 +36,7 @@ _SCHEMA = {
     "required": ["quotes", "characters"],
 }
 
-_PROMPT = """You label who speaks each numbered quote in a novel excerpt.
+_PROMPT = """You label who speaks each numbered quote in a novel excerpt. Unnumbered paragraphs are context only.
 Return JSON. In "quotes" give one entry per [Q#] with the speaker's name as written in the book.
 Use one consistent name per person (prefer the fullest name). A name spoken inside a quote is usually the person
 being addressed, not the speaker. Use "narrator" when a first-person narrator speaks as "I", and "unknown" when
@@ -73,30 +73,41 @@ def _ask(url: str, model: str, prompt: str, timeout: float) -> dict:
 
 
 def _chunks(paragraphs: list[Paragraph]):
-    start = size = 0
+    sizes = [0]
+    targets = []
     for index, paragraph in enumerate(paragraphs):
-        size += sum(len(text) for _, text in paragraph.spans)
-        if size >= CHUNK_CHARS:
-            yield start, index + 1
-            start, size = index + 1, 0
-    if start < len(paragraphs):
-        yield start, len(paragraphs)
+        sizes.append(sizes[-1] + sum(len(text) + 1 for _, text in paragraph.spans))
+        if paragraph.speaker == UNKNOWN and paragraph.has_quote:
+            targets.append(index)
+    if not targets:
+        return
+    start = max(0, targets[0] - CONTEXT_PARAGRAPHS)
+    end = min(len(paragraphs), targets[0] + CONTEXT_PARAGRAPHS + 1)
+    group = [targets[0]]
+    for index in targets[1:]:
+        before = max(0, index - CONTEXT_PARAGRAPHS)
+        after = min(len(paragraphs), index + CONTEXT_PARAGRAPHS + 1)
+        if before >= end or sizes[after] - sizes[start] + 5 * (len(group) + 1) > CHUNK_CHARS:
+            yield start, end, group
+            start, group = before, []
+        end = after
+        group.append(index)
+    yield start, end, group
 
 
-def _excerpt(paragraphs, start, end):
-    lines, targets = [], []
-    for index in range(max(0, start - CONTEXT_PARAGRAPHS), end):
+def _excerpt(paragraphs, start, end, targets):
+    numbers = {index: number for number, index in enumerate(targets, 1)}
+    lines = []
+    for index in range(start, end):
         parts = []
-        number = None
+        number = numbers.get(index)
         for quote, text in paragraphs[index].spans:
-            if quote and index >= start:
-                if number is None:
-                    targets.append(index)
-                    number = len(targets)
-                    text = f"[Q{number}] {text}"
+            if quote and number:
+                text = f"[Q{number}] {text}"
+                number = None
             parts.append(text)
         lines.append(" ".join(parts))
-    return "\n".join(lines), targets
+    return "\n".join(lines)
 
 
 def _accept(name: str, text: str) -> str:
@@ -118,25 +129,24 @@ def refine(
     book: list[list[Paragraph]], genders: dict[str, str], url: str, model: str, progress=None, *,
     timeout: float = 900, answered=lambda: None,
 ) -> str:
-    """Overwrite speaker guesses in place. Return a notice when some or all of the book fell back.
+    """Label unattributed quotes in place. Return a notice when some or all passages fell back.
 
     `answered` is called for each passage the model labelled successfully.
     """
+    work = [(chapter, *chunk) for chapter in book for chunk in _chunks(chapter)]
+    if not work:
+        return ""
     if reason := available(url, model):
         return f"{reason}; used offline attribution."
     text = " ".join(t for chapter in book for p in chapter for _, t in p.spans)
-    work = [(chapter, start, end) for chapter in book for start, end in _chunks(chapter)]
-    names = sorted({p.speaker for chapter in book for p in chapter if p.speaker not in (NARRATOR, UNKNOWN)})
-    known = set(names)
+    known = (set(genders) | {p.speaker for chapter in book for p in chapter}) - {NARRATOR, UNKNOWN}
     failed = consecutive = 0
-    for number, (chapter, start, end) in enumerate(work):
+    for number, (chapter, start, end, targets) in enumerate(work):
         if progress:
             progress(number, len(work))
-        excerpt, targets = _excerpt(chapter, start, end)
-        if not targets:
-            continue
+        excerpt = _excerpt(chapter, start, end, targets)
         try:
-            prompt = _PROMPT.format(names=", ".join(sorted(known)[:80]) or "none", excerpt=excerpt)
+            prompt = _PROMPT.format(names=", ".join(sorted(known)) or "none", excerpt=excerpt)
             answer = _ask(url, model, prompt, timeout)
             # Read the whole answer before applying any of it, so a bad entry leaves the passage untouched.
             speakers, found = {}, {}
