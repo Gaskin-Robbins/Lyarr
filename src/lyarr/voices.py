@@ -114,6 +114,9 @@ def _piper_voices(language: str) -> list[dict]:
 
 def default_assignments(cast: list[dict], language: str, provider: str = DEFAULT_PROVIDER) -> dict[str, str]:
     """Give the most prominent characters distinct voices that match their gender."""
+    base = (language or "en").replace("_", "-").split("-")[0].lower()
+    if provider == "kokoro" and base != "en" and any(locale.split("_")[0] == base for locale in voice_data):
+        provider = DEFAULT_PROVIDER
     voices = list_voices(language, provider)
     preferred = [v for v in voices if v["recommended"]] or [v for v in voices if v["speakers"] == 1] or voices
     if provider == "kokoro":

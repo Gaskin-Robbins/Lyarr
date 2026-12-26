@@ -34,6 +34,7 @@ def test_kokoro_catalog_and_default_cast():
     assert len({assigned[c["id"]] for c in cast} & men) == len(cast)
     assert assigned["0"] == "kokoro:am_michael"
     assert default_assignments([], "en-US")[NARRATOR] == "en_US-lessac-medium"
+    assert default_assignments([], "fr-FR", "kokoro")[NARRATOR].startswith("fr_FR-")
 
 
 @pytest.mark.parametrize("voice", ["kokoro:", "kokoro:does_not_exist", "kokoro:af_heart#0", "kokoro:../af_heart"])
