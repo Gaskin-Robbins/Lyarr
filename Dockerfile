@@ -5,11 +5,17 @@ COPY pyproject.toml uv.lock ./
 RUN uv export --locked --no-dev --no-emit-project -o /tmp/requirements.txt
 
 FROM python:3.12-slim
+ARG GPU=0
 ENV PYTHONUNBUFFERED=1 LYARR_LIBRARY=/books LYARR_OUTPUT=/audiobooks LYARR_DATA=/data
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libespeak-ng1 && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=deps /tmp/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
+RUN if [ "$GPU" = 1 ]; then \
+        version="$(python -c 'from importlib.metadata import version; print(version("onnxruntime"))')" \
+        && pip uninstall -y onnxruntime \
+        && pip install --no-cache-dir "onnxruntime-gpu[cuda,cudnn]==$version"; \
+    fi
 COPY pyproject.toml README.md LICENSE THIRD_PARTY_NOTICES.md ./
 COPY src/ ./src/
 RUN pip install --no-cache-dir --no-deps . && rm -rf /app/build \

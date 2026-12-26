@@ -25,7 +25,7 @@ Source links point to commit `132b185`, so their line numbers stay accurate as `
 
 ## Project overview
 
-Lyarr is a Python application that turns an EPUB into a multi-voice audiobook laid out for [Audiobookshelf](https://github.com/advplyr/audiobookshelf). It finds the narrator and the characters, ranks them by how many words each one voices, lets you give each a [Piper](https://github.com/OHF-Voice/piper1-gpl) voice, and compiles an M4B with chapter markers or one MP3 per chapter. It builds on [p0n1/epub_to_audiobook](https://github.com/p0n1/epub_to_audiobook) for EPUB parsing, the Piper provider and M4B packaging.
+Lyarr is a Python application that turns an EPUB into a multi-voice audiobook laid out for [Audiobookshelf](https://github.com/advplyr/audiobookshelf). It finds the narrator and the characters, ranks them by how many words each one voices, lets you give each a [Piper](https://github.com/OHF-Voice/piper1-gpl) or [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) voice, and compiles an M4B with chapter markers or one MP3 per chapter. It builds on [p0n1/epub_to_audiobook](https://github.com/p0n1/epub_to_audiobook) for EPUB parsing, the Piper provider and M4B packaging.
 
 Sources: [README.md:7-9](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/README.md#L7-L9), [pyproject.toml:11-21](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/pyproject.toml#L11-L21)
 
@@ -78,7 +78,7 @@ Sources: [src/lyarr/cli.py:14-63](https://github.com/Gaskin-Robbins/Lyarr/blob/1
 | --- | --- | --- |
 | Pick or upload a book | `GET /api/library`, `POST /api/upload`, `POST /api/projects` | `library`, `upload`, `analyze` in `web.py` |
 | Watch progress and review the cast | `GET /api/projects/{id}` | `Projects.get` |
-| Audition a voice | `POST /api/voices/preview` | `PiperSynth.cached` |
+| Audition a voice | `POST /api/voices/preview` | `MultiSynth.cached` |
 | Compile | `POST /api/projects/{id}/compile` | `Projects.start_compile`, `compile_book` |
 | Stop a job | `POST /api/projects/{id}/cancel` | `Projects.cancel` |
 | Download the result | `GET /api/projects/{id}/files/{name}` | `download` in `web.py` |
@@ -93,7 +93,7 @@ sequenceDiagram
     participant W as web.py
     participant P as Projects worker
     participant O as Ollama (optional)
-    participant S as Piper
+    participant S as Piper or Kokoro
     U->>W: choose or upload an EPUB
     W->>P: queue analyze
     P->>P: load_book, split_book
@@ -142,11 +142,11 @@ Sources: [src/lyarr/ollama.py:17-59](https://github.com/Gaskin-Robbins/Lyarr/blo
 
 ## Voices and synthesis
 
-A voice ID is a Piper model name such as `en_US-lessac-medium`, with `#N` added to pick a speaker of a multi-speaker model. The narrator gets the first recommended voice for the book's language, characters get distinct voices matching their guessed gender where possible, and unattributed lines use the narrator's voice.
+A voice ID is either a Piper model name such as `en_US-lessac-medium` (optionally with `#N` for a multi-speaker model) or a Kokoro voice such as `kokoro:af_heart`. Suggested voices come from the configured provider (Piper by default). The narrator gets the first recommended voice, characters get distinct voices matching their guessed gender where possible, and unattributed lines use the narrator's voice. Casts may mix providers.
 
-`InProcessPiper` subclasses the upstream provider and keeps models loaded, instead of starting a process for every line. Calls into Piper are serialized because espeak-ng phonemization is not thread safe. Segments are cached by a hash of voice, speed and text.
+`MultiSynth` routes by voice ID. `InProcessPiper` subclasses the upstream provider and keeps models loaded, instead of starting a process for every line. `KokoroSynth` loads the Kokoro model in ONNX Runtime using CPU or [optional NVIDIA CUDA acceleration](../README.md#optional-nvidia-acceleration-for-kokoro). Both produce 22,050 Hz mono PCM audio. Segments are cached by a hash of voice, speed and text.
 
-Voice models download on first use and have their own licenses: see [Piper voice models](../THIRD_PARTY_NOTICES.md#piper-voice-models).
+Voice models download on first use and have their own licenses: see [Piper voice models](../THIRD_PARTY_NOTICES.md#piper-voice-models) and [Kokoro voice models](../THIRD_PARTY_NOTICES.md#kokoro-voice-models).
 
 Sources: [src/lyarr/voices.py:24-35](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/voices.py#L24-L35), [src/lyarr/voices.py:72-88](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/voices.py#L72-L88), [src/lyarr/synth.py:18-68](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/synth.py#L18-L68)
 
@@ -200,6 +200,7 @@ Sources: [README.md:13-21](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a
 | `LYARR_DATA` | `~/.lyarr` (`/data` in Docker) | Job state, uploads, voice models |
 | `LYARR_LIBRARY` | `$LYARR_DATA/books` (`/books` in Docker) | Folder scanned for EPUBs |
 | `LYARR_OUTPUT` | `$LYARR_DATA/audiobooks` (`/audiobooks` in Docker) | Audiobookshelf library folder |
+| `LYARR_TTS_PROVIDER` | `piper` | Provider for new suggested voices (`piper` or `kokoro`) |
 | `LYARR_OLLAMA_URL` | unset (off); the Compose example sets the host's Ollama | Ollama server |
 | `LYARR_OLLAMA_MODEL` | `qwen3:8b` | Ollama model |
 | `LYARR_OLLAMA_TIMEOUT` | `900` | Seconds to wait for each Ollama answer |

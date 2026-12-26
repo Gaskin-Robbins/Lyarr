@@ -17,6 +17,8 @@ This repository publishes source only. `docker compose build` assembles the imag
 | Program | License | How it is used |
 | --- | --- | --- |
 | [FFmpeg](https://ffmpeg.org/legal.html) | LGPL-2.1-or-later, or GPL when built with GPL components (Debian's package is) | Run as a separate program. You install it, or the Docker build installs Debian's package |
+| [eSpeak NG](https://github.com/espeak-ng/espeak-ng) | GPL-3.0-or-later | Kokoro's phonemizer uses the library bundled with espeakng-loader or Debian's libespeak-ng1 as a fallback |
+| [NVIDIA CUDA and cuDNN](https://developer.nvidia.com/cuda-zone) | [CUDA EULA](https://docs.nvidia.com/cuda/eula/index.html) and [cuDNN SLA](https://docs.nvidia.com/deeplearning/cudnn/sla/index.html) | Optional GPU image only; installed as NVIDIA Python wheels via onnxruntime-gpu |
 | [Python](https://docs.python.org/3/license.html) and the `python:3.12-slim` Debian image | PSF-2.0 and per-package Debian licenses (in `/usr/share/doc/*/copyright`) | Docker base image |
 | [uv](https://github.com/astral-sh/uv) | MIT OR Apache-2.0 | Build tool only |
 | [Ollama](https://github.com/ollama/ollama) and the model you pull | MIT for Ollama; each model has its own license | Optional, not bundled |
@@ -38,10 +40,13 @@ Runtime packages locked in [`uv.lock`](uv.lock), with the license each one decla
 | [certifi](https://pypi.org/project/certifi/) | MPL-2.0 |
 | [charset-normalizer](https://pypi.org/project/charset-normalizer/) | MIT |
 | [click](https://pypi.org/project/click/) | BSD-3-Clause |
+| [cloudpickle](https://pypi.org/project/cloudpickle/) | BSD-3-Clause |
+| [dlinfo](https://pypi.org/project/dlinfo/) | MIT |
 | [docker](https://pypi.org/project/docker/) | Apache-2.0 |
 | [ebooklib](https://pypi.org/project/ebooklib/) | AGPL-3.0-or-later |
 | [edge-tts](https://pypi.org/project/edge-tts/) | LGPL-3.0-only AND MIT |
 | [epub-to-audiobook](https://pypi.org/project/epub-to-audiobook/) | MIT |
+| [espeakng-loader](https://pypi.org/project/espeakng-loader/) | MIT for the loader; bundled eSpeak NG is GPL-3.0-or-later |
 | [fastapi](https://pypi.org/project/fastapi/) | MIT |
 | [flatbuffers](https://pypi.org/project/flatbuffers/) | Apache-2.0 |
 | [frozenlist](https://pypi.org/project/frozenlist/) | Apache-2.0 |
@@ -53,6 +58,8 @@ Runtime packages locked in [`uv.lock`](uv.lock), with the license each one decla
 | [httpx2-jsfetch](https://pypi.org/project/httpx2-jsfetch/) | BSD-3-Clause (WebAssembly only) |
 | [idna](https://pypi.org/project/idna/) | BSD-3-Clause |
 | [jiter](https://pypi.org/project/jiter/) | MIT |
+| [joblib](https://pypi.org/project/joblib/) | BSD-3-Clause |
+| [kokoro-onnx](https://pypi.org/project/kokoro-onnx/) | MIT |
 | [lxml](https://pypi.org/project/lxml/) | BSD-3-Clause |
 | [multidict](https://pypi.org/project/multidict/) | Apache-2.0 |
 | [mutagen](https://pypi.org/project/mutagen/) | GPL-2.0-or-later |
@@ -62,6 +69,7 @@ Runtime packages locked in [`uv.lock`](uv.lock), with the license each one decla
 | [opentelemetry-api](https://pypi.org/project/opentelemetry-api/) | Apache-2.0 |
 | [packaging](https://pypi.org/project/packaging/) | Apache-2.0 OR BSD-2-Clause |
 | [pathvalidate](https://pypi.org/project/pathvalidate/) | MIT |
+| [phonemizer](https://pypi.org/project/phonemizer/) | GPL-3.0-or-later |
 | [piper-tts](https://pypi.org/project/piper-tts/) | GPL-3.0-or-later |
 | [propcache](https://pypi.org/project/propcache/) | Apache-2.0 |
 | [protobuf](https://pypi.org/project/protobuf/) | BSD-3-Clause |
@@ -82,6 +90,8 @@ Runtime packages locked in [`uv.lock`](uv.lock), with the license each one decla
 | [uvicorn](https://pypi.org/project/uvicorn/) | BSD-3-Clause |
 | [wyoming](https://pypi.org/project/wyoming/) | MIT |
 | [yarl](https://pypi.org/project/yarl/) | Apache-2.0 |
+
+The optional GPU image uses [onnxruntime-gpu](https://pypi.org/project/onnxruntime-gpu/) (MIT) in place of the locked CPU runtime.
 
 ### epub_to_audiobook
 
@@ -110,6 +120,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Kokoro voice models
+
+Lyarr downloads `kokoro-v1.0.onnx` and `voices-v1.0.bin` from the [kokoro-onnx v1.0 model release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0); neither is bundled. These are exports of [hexgrad/Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M), whose model weights and voice embeddings are distributed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The upstream [model card](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/README.md) and [voice catalog](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) document training-data licenses and attributions. Preserve applicable notices and the model license if you redistribute the files.
 
 ## Piper voice models
 

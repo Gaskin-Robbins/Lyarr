@@ -16,7 +16,7 @@ from .book import load_book
 from .characters import NARRATOR, split_book, summarize
 from .compile import Cancelled, clear_stale_staging, compile_book
 from .config import Settings
-from .synth import PiperSynth
+from .synth import MultiSynth
 from .voices import default_assignments, list_voices, parse_voice
 
 logger = logging.getLogger(__name__)
@@ -33,7 +33,10 @@ def _source_sha256(path: Path) -> str:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def analyze(source: Path, settings: Settings, use_ollama: bool, progress=lambda done, total, message: None) -> dict:
+def analyze(
+    source: Path, settings: Settings, use_ollama: bool, progress=lambda done, total, message: None,
+    *, provider: str | None = None,
+) -> dict:
     progress(0, 1, "Reading EPUB")
     source_sha256 = _source_sha256(source)
     book = load_book(source)
@@ -60,7 +63,7 @@ def analyze(source: Path, settings: Settings, use_ollama: bool, progress=lambda 
             str(chapter.idx): [{"speaker": p.speaker, "spans": p.spans} for p in paragraphs]
             for chapter, paragraphs in zip(book.chapters, attributed, strict=True)
         },
-        "voices": default_assignments(cast, book.language),
+        "voices": default_assignments(cast, book.language, provider or settings.tts_provider),
     }
 
 
@@ -244,7 +247,7 @@ class Projects:
         cache = self._path(pid).parent / "segments"
         target = compile_book(
             book, {int(k): v for k, v in state["paragraphs"].items()}, state["voices"],
-            PiperSynth(self.settings.voices_dir, book.language), self.settings.output, cache,
+            MultiSynth(self.settings.voices_dir, book.language), self.settings.output, cache,
             chapters=chapters, speed=speed, audio_format=audio_format,
             progress=lambda *a: self.update(pid, done=a[0], total=a[1], message=a[2]),
             cancelled=lambda: pid in self.cancelled,

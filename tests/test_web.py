@@ -1,5 +1,6 @@
 import shutil
 import time
+from dataclasses import replace
 from pathlib import Path
 from struct import unpack_from
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from lyarr import projects
 from lyarr.characters import NARRATOR
+from lyarr.synth import KokoroSynth, PiperSynth
 from lyarr.voices import default_assignments
 from lyarr.web import create_app
 
@@ -112,6 +114,43 @@ def test_reanalysis_keeps_voices_for_the_returning_cast(client, monkeypatch):
     retained = {c["id"]: state["voices"][c["id"]] for c in revised_cast if c["id"] in state["voices"]}
     assert result["voices"] == defaults | retained | returning
     assert removed["id"] not in result["voices"]
+
+
+def test_kokoro_voice_catalog_and_project(client, settings, monkeypatch, fake_piper):
+    assert client.get("/api/config").json()["tts"] == {
+        "default_provider": "piper", "providers": ["piper", "kokoro"],
+    }
+    configured = TestClient(create_app(replace(settings, tts_provider="kokoro")))
+    assert configured.get("/api/config").json()["tts"]["default_provider"] == "kokoro"
+    all_voices = configured.get("/api/voices").json()
+    assert {v["provider"] for v in all_voices} == {"piper", "kokoro"}
+    kokoro_voices = configured.get("/api/voices", params={"provider": "kokoro"})
+    assert kokoro_voices.status_code == 200
+    assert kokoro_voices.json() == [v for v in all_voices if v["provider"] == "kokoro"]
+    assert configured.get("/api/voices", params={"provider": "unknown"}).status_code == 400
+
+    pid, state = analyzed(configured)
+    assert all(v.startswith("kokoro:") for v in state["voices"].values())
+    kokoro = "kokoro:bm_george"
+    piper = "en_US-libritts_r-medium#1"
+    selection = {NARRATOR: piper, "Pip": kokoro}
+    url = f"/api/projects/{pid}"
+    assert configured.patch(f"{url}/voices", json={"voices": selection}).status_code == 200
+    assert configured.post("/api/projects", json={"path": "sample.epub"}).status_code == 200
+    assert wait(configured, pid, "ready")["voices"] == state["voices"] | selection
+
+    preview = {"voice": kokoro, "text": "Hello."}
+    assert configured.post("/api/voices/preview", json=preview | {"voice": "kokoro:invalid"}).status_code == 400
+    assert configured.post("/api/voices/preview", json=preview | {"text": ""}).status_code == 422
+    monkeypatch.setattr(KokoroSynth, "speak", PiperSynth.speak)
+    response = configured.post("/api/voices/preview", json=preview)
+    assert response.status_code == 200 and response.headers["content-type"] == "audio/wav"
+    assert response.content.startswith(b"RIFF") and fake_piper == [(kokoro, "Hello.")]
+    fake_piper.clear()
+
+    assert configured.post(f"{url}/compile", json={"voices": {}, "chapters": [1, 2, 3]}).status_code == 200
+    assert wait(configured, pid, "done")["output"]
+    assert {piper, kokoro} <= {voice for voice, _ in fake_piper}
 
 
 def test_reanalysis_uses_new_voice_catalog_when_book_language_changes(client, settings):

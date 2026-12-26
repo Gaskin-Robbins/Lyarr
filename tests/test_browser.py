@@ -10,6 +10,7 @@ import pytest
 import uvicorn
 from conftest import SAMPLE
 
+from lyarr.synth import KokoroSynth, PiperSynth
 from lyarr.web import create_app
 
 playwright = pytest.importorskip("playwright.sync_api")
@@ -194,6 +195,33 @@ def test_failed_voice_list_does_not_keep_previous_book_controls(page):
         choice.select_option("en_US-kathleen-low")
     assert saved.value.ok
     assert page.request.get(f"{api}/projects/{projects['first']}").json()["voices"]["Pip"] == old_voice
+
+
+def test_review_filters_providers_preserving_saved_voices(page, monkeypatch):
+    monkeypatch.setattr(KokoroSynth, "speak", PiperSynth.speak)
+    upload(page, "mixed.epub", SAMPLE.read_bytes())
+    provider = page.get_by_label("TTS provider")
+    choice = page.get_by_label("Voice for Pip")
+    expect(choice).to_be_visible()
+    expect(provider).to_have_value("piper")
+    expect(choice.locator('option[value^="kokoro:"]')).to_have_count(0)
+    previous = choice.input_value()
+
+    provider.select_option("kokoro")
+    expect(choice).to_have_value(previous)
+    expect(choice.locator('option[value^="en_"]')).to_have_count(1)
+    with page.expect_response("**/api/projects/*/voices") as save:
+        choice.select_option("kokoro:bm_george")
+    assert save.value.ok
+    preview = page.locator("#cast tr").filter(has_text="Pip").get_by_role("button", name="▶ Preview")
+    with page.expect_response("**/api/voices/preview") as audition:
+        preview.click()
+    assert audition.value.ok and audition.value.request.post_data_json["voice"] == "kokoro:bm_george"
+    capture(page, "desktop-kokoro-voice")
+
+    provider.select_option("piper")
+    expect(choice).to_have_value("kokoro:bm_george")
+    expect(choice.locator('option[value^="kokoro:"]')).to_have_count(1)
 
 
 def test_browser_errors_and_upload_removal(page):

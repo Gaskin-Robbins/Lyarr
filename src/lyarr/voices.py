@@ -1,10 +1,13 @@
-"""Piper voice choices. A voice id is a Piper model name, plus `#N` for a speaker of a multi-speaker model."""
+"""Voice catalogs for Piper model IDs (optionally with `#N`) and `kokoro:<name>` IDs."""
 
 import re
 
 from audiobook_generator.tts_providers.piper_tts_provider import voice_data
 
 from .characters import NARRATOR, UNKNOWN
+
+DEFAULT_PROVIDER = "piper"
+PROVIDERS = (DEFAULT_PROVIDER, "kokoro")
 
 _ENGLISH = {
     "en_US": {
@@ -19,9 +22,31 @@ _ENGLISH = {
     },
 }
 _VOICE_ID = re.compile(r"(?P<model>[a-z]{2,3}_[A-Z]{2}-[^-#/\\.]+-(?:x_low|low|medium|high))(?:#(?P<speaker>\d+))?")
+_KOKORO = {
+    "af_heart": True, "af_bella": True, "af_nicole": True, "af_sarah": True,
+    "af_alloy": False, "af_aoede": False, "af_jessica": False, "af_kore": False,
+    "af_nova": False, "af_river": False, "af_sky": False,
+    "am_michael": True, "am_fenrir": True, "am_puck": True, "am_adam": False,
+    "am_echo": False, "am_eric": False, "am_liam": False, "am_onyx": False, "am_santa": False,
+    "bf_emma": True, "bf_isabella": True, "bf_alice": False, "bf_lily": False,
+    "bm_george": True, "bm_fable": True, "bm_daniel": False, "bm_lewis": False,
+}
+
+
+def voice_provider(voice: str) -> str:
+    return "kokoro" if (voice or "").startswith("kokoro:") else DEFAULT_PROVIDER
+
+
+def kokoro_locale(name: str) -> str:
+    return "en-US" if name.startswith("a") else "en-GB"
 
 
 def parse_voice(voice: str) -> tuple[str, int | None]:
+    if voice_provider(voice) == "kokoro":
+        name = voice.removeprefix("kokoro:")
+        if name not in _KOKORO:
+            raise ValueError(f"Unknown Kokoro voice: {voice}")
+        return name, None
     match = _VOICE_ID.fullmatch(voice or "")
     if not match:
         raise ValueError(f"Invalid Piper voice: {voice!r}")
@@ -37,6 +62,8 @@ def parse_voice(voice: str) -> tuple[str, int | None]:
 
 def voice_label(voice: str) -> str:
     model, speaker = parse_voice(voice)
+    if voice_provider(voice) == "kokoro":
+        return f"{model.split('_', 1)[1].title()} (Kokoro, {kokoro_locale(model)})"
     language, name, _ = model.split("-")
     label = f"{name.replace('_', ' ').title()} ({language.replace('_', '-')})"
     return label if speaker is None else f"{label} speaker {speaker}"
@@ -51,7 +78,22 @@ def _locales(language: str) -> list[str]:
     return sorted(matches, key=lambda locale: locale.lower() != code.lower()) or ["en_US", "en_GB"]
 
 
-def list_voices(language: str) -> list[dict]:
+def list_voices(language: str, provider: str | None = None) -> list[dict]:
+    if provider is not None and provider not in PROVIDERS:
+        raise ValueError(f"Unknown TTS provider: {provider}")
+    voices = _piper_voices(language) if provider in (None, DEFAULT_PROVIDER) else []
+    if provider in (None, "kokoro"):
+        locale = kokoro_locale("b" if language.replace("_", "-").lower() == "en-gb" else "a")
+        for name in sorted(_KOKORO, key=lambda name: kokoro_locale(name) != locale):
+            voice = f"kokoro:{name}"
+            voices.append({
+                "id": voice, "label": voice_label(voice), "gender": "female" if name[1] == "f" else "male",
+                "recommended": _KOKORO[name], "speakers": 1, "provider": "kokoro",
+            })
+    return voices
+
+
+def _piper_voices(language: str) -> list[dict]:
     voices = []
     for locale in _locales(language):
         curated = {
@@ -65,14 +107,17 @@ def list_voices(language: str) -> list[dict]:
             voices.append({
                 "id": voice, "label": f"{voice_label(voice)} · {quality}", "gender": curated.get(voice, ""),
                 "recommended": voice in curated, "speakers": (voice_data[locale][name][quality] or 0) + 1,
+                "provider": DEFAULT_PROVIDER,
             })
     return voices
 
 
-def default_assignments(cast: list[dict], language: str) -> dict[str, str]:
+def default_assignments(cast: list[dict], language: str, provider: str = DEFAULT_PROVIDER) -> dict[str, str]:
     """Give the most prominent characters distinct voices that match their gender."""
-    voices = list_voices(language)
+    voices = list_voices(language, provider)
     preferred = [v for v in voices if v["recommended"]] or [v for v in voices if v["speakers"] == 1] or voices
+    if provider == "kokoro":
+        preferred += [v for v in voices if not v["recommended"]]
     pools = {g: [v["id"] for v in preferred if v["gender"] == g] for g in ("female", "male")}
     everyone = [v["id"] for v in preferred]
     narrator = everyone[0]
