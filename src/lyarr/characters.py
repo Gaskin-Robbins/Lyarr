@@ -77,6 +77,7 @@ _AFTER = re.compile(
 # The tag leading into a quote (Ann said, "...").
 _BEFORE = re.compile(rf"(?P<name>{_NAME}|\bI|\b[Hh]e|\b[Ss]he)\s+(?:\w+ly\s+)?{_VERB}[^.!?]{{0,60}}[,:—]\s*$")
 _TAGGED = re.compile(rf"(?:\b(?P<a>{_NAME})\s+(?:\w+ly\s+)?{_VERB}|\b{_VERB}\s+(?P<b>{_NAME}))")
+_WRITTEN_INTRO = re.compile(r"\b(?:read|wrote|written) as follows\b", re.IGNORECASE)
 
 
 @dataclass
@@ -144,7 +145,11 @@ def _clean_name(name: str) -> str:
 
 def find_names(chapters: list[Chapter]) -> set[str]:
     """Names seen next to a speech verb in narration, plus their longer forms."""
-    style = quote_style(chapters)
+    names = _tagged_names(chapters, quote_style(chapters))
+    return names | _full_forms(chapters, names)
+
+
+def _tagged_names(chapters: list[Chapter], style: str) -> set[str]:
     names = set()
     for chapter in chapters:
         for paragraph in chapter.paragraphs:
@@ -155,7 +160,7 @@ def find_names(chapters: list[Chapter]) -> set[str]:
                 for match in _TAGGED.finditer(narration):
                     if name := _clean_name(match["a"] or match["b"]):
                         names.add(name)
-    return names | _full_forms(chapters, names)
+    return names
 
 
 def _full_forms(chapters: list[Chapter], names: set[str]) -> set[str]:
@@ -205,10 +210,12 @@ def _name_pattern(names: set[str]) -> re.Pattern | None:
 
 
 class _Attributor:
-    def __init__(self, names: set[str], titled: dict[str, Counter]):
+    def __init__(self, names: set[str], titled: dict[str, Counter], tagged_names: set[str]):
         self.names = names
         self.titled = titled
         self.pattern = _name_pattern(names)
+        self.address_pattern = _name_pattern(tagged_names)
+        self.tagged_names = tagged_names
         self.genders: dict[str, Counter] = defaultdict(Counter)
         self.recent: list[str] = []
         self.last_mentioned: dict[str, str] = {}
@@ -228,18 +235,35 @@ class _Attributor:
         return "female" if votes["female"] > votes["male"] else "male"
 
     def mentions(self, text: str) -> list[str]:
-        if not self.pattern:
-            return []
-        found = []
-        for match in self.pattern.finditer(text):
+        return [name for _, name in self._mentions(text, self.pattern, self.names)]
+
+    def _mentions(self, text: str, pattern: re.Pattern | None, names: set[str]):
+        if not pattern:
+            return
+        for match in pattern.finditer(text):
             value = match[0]
-            exact = next((n for n in self.names if n.lower() == value.lower()), None)
-            containing = [n for n in self.names if value in n.split()]
+            exact = next((n for n in names if n.lower() == value.lower()), None)
+            containing = [n for n in names if value in n.split()]
             if exact:
-                found.append(exact)
+                yield match, exact
             elif len(containing) == 1:
-                found.append(containing[0])
-        return found
+                yield match, containing[0]
+
+    def addressees(self, spans) -> set[str]:
+        addressed = set()
+        for quote, text in spans:
+            if not quote:
+                continue
+            text = text.strip("\"“”‘’").strip()
+            for match, name in self._mentions(text, self.address_pattern, self.tagged_names):
+                before, after = text[:match.start()].rstrip(), text[match.end():].lstrip()
+                if (
+                    (before.endswith(",") and (not after or after[0] in ",.!?"))
+                    or (before.lower() in ("", "dear", "my dear") and after.startswith(","))
+                    or (not before and after in ("!", "?"))
+                ):
+                    addressed.add(name)
+        return addressed
 
     def observe(self, narration: str) -> None:
         mentioned = self.mentions(narration)
@@ -265,19 +289,16 @@ class _Attributor:
             return self.last_mentioned.get(gender) or (candidates[0] if candidates else "")
         return _clean_name(value)
 
-    def tagged(self, spans) -> str:
+    def tags(self, spans):
         for index, (quote, _) in enumerate(spans):
             if not quote:
                 continue
             after = spans[index + 1][1] if index + 1 < len(spans) and not spans[index + 1][0] else ""
             before = spans[index - 1][1] if index and not spans[index - 1][0] else ""
             if match := _AFTER.match(after):
-                if name := self.resolve(match["post"] or match["pre"]):
-                    return name
+                yield match["post"] or match["pre"]
             if match := _BEFORE.search(before):
-                if name := self.resolve(match["name"]):
-                    return name
-        return ""
+                yield match["name"]
 
     def action_beat(self, spans) -> str:
         """A paragraph such as: Ann set down the cup. "No." """
@@ -304,15 +325,34 @@ class _Attributor:
         other = next((n for n in reversed(self.recent) if n != last), "")
         return "" if other in addressed else other
 
+    def look_back(self, dialogue: list[list[Paragraph]]) -> None:
+        speakers = {turn[0].speaker for turn in dialogue} - {UNKNOWN}
+        if len(speakers) != 2:
+            return
+        following = other = ""
+        for turn in reversed(dialogue):
+            speaker = turn[0].speaker
+            if speaker == UNKNOWN and other and not any(
+                other in self.mentions(text) for paragraph in turn for quote, text in paragraph.spans if quote
+            ):
+                speaker = other
+                for paragraph in turn:
+                    paragraph.speaker = speaker
+            if speaker != UNKNOWN and speaker != following:
+                following, other = speaker, following
+
 
 def split_book(chapters: list[Chapter]) -> tuple[list[list[Paragraph]], dict[str, str]]:
     """Return paragraphs per chapter with a speaker guess, and the guessed gender of each name."""
     style = quote_style(chapters)
-    attributor = _Attributor(find_names(chapters), _titled_genders(chapters))
+    tagged = _tagged_names(chapters, style)
+    attributor = _Attributor(tagged | _full_forms(chapters, tagged), _titled_genders(chapters), tagged)
     book = []
     for chapter in chapters:
         paragraphs = []
-        continuing = ""
+        dialogue: list[list[Paragraph]] = []
+        turn: list[Paragraph] = []
+        continuing = expected = ""
         quiet = 0
         attributor.recent = []
         attributor.last_mentioned = {}
@@ -322,13 +362,38 @@ def split_book(chapters: list[Chapter]) -> tuple[list[list[Paragraph]], dict[str
                 attributor.observe(" ".join(t for quote, t in spans if not quote))
             paragraph = Paragraph(spans)
             if paragraph.has_quote:
-                speaker = continuing or attributor.tagged(spans) or attributor.action_beat(spans)
+                tags = list(attributor.tags(spans)) if not continuing else []
+                speaker = continuing or next((name for tag in tags if (name := attributor.resolve(tag))), "")
+                speaker = speaker or attributor.action_beat(spans)
+                preceding = paragraphs[-1] if paragraphs and not paragraphs[-1].has_quote else None
+                written = preceding and _WRITTEN_INTRO.search(preceding.narration)
+                if written:
+                    attributor.look_back(dialogue)
+                    dialogue = []
+                    attributor.recent = []
+                    expected = ""
+                if not speaker and preceding and not written:
+                    speaker = attributor.action_beat(preceding.spans)
                 if speaker and speaker not in (UNKNOWN, NARRATOR) and (gender := attributor.gender(speaker)):
                     attributor.last_mentioned[gender] = speaker
+                addressed = attributor.addressees(spans)
+                pronouns = {tag.lower() for tag in tags} & {"he", "she"}
+                expected_gender = attributor.gender(expected) if expected else ""
+                conflicts = ("she" in pronouns and expected_gender == "male"
+                             or "he" in pronouns and expected_gender == "female")
+                if not speaker and expected and expected not in addressed and not conflicts:
+                    speaker = expected
                 speaker = speaker or attributor.alternate(spans) or UNKNOWN
                 paragraph.speaker = speaker
+                addressed.discard(speaker)
+                expected = addressed.pop() if len(addressed) == 1 else ""
                 if speaker != UNKNOWN and (not attributor.recent or attributor.recent[-1] != speaker):
                     attributor.recent.append(speaker)
+                if not continuing:
+                    turn = []
+                    if not written:
+                        dialogue.append(turn)
+                turn.append(paragraph)
                 continuing = speaker if open_at_end else ""
                 quiet = 0
             else:
@@ -336,7 +401,11 @@ def split_book(chapters: list[Chapter]) -> tuple[list[list[Paragraph]], dict[str
                 quiet += 1
                 if quiet > 2:
                     attributor.recent = []
+                    expected = ""
+                    attributor.look_back(dialogue)
+                    dialogue = []
             paragraphs.append(paragraph)
+        attributor.look_back(dialogue)
         book.append(paragraphs)
     return book, {name: attributor.gender(name) for name in attributor.names}
 

@@ -126,16 +126,17 @@ Sources: [src/lyarr/book.py:59-119](https://github.com/Gaskin-Robbins/Lyarr/blob
 
 1. Carry over the speaker of a quote that stayed open from the previous paragraph.
 2. A speech tag such as `said Mara`, or a pronoun that resolves to a recent name.
-3. An action beat that starts the paragraph.
-4. Alternation between the two most recent speakers.
+3. An action beat in the same paragraph or the narration immediately before it.
+4. A character addressed by name in the previous turn of the exchange.
+5. Alternation between the two most recent speakers.
 
-Anything left is **Unattributed lines**. `summarize` merges aliases that are unambiguous, then orders the cast by words voiced.
+Lyarr also looks backward through two-speaker exchanges to resolve unidentified opening turns. Anything left is **Unattributed lines**. `summarize` merges aliases that are unambiguous, then orders the cast by words voiced.
 
 Sources: [src/lyarr/characters.py:86-115](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/characters.py#L86-L115), [src/lyarr/characters.py:235-308](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/characters.py#L235-L308), [src/lyarr/characters.py:334-407](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/characters.py#L334-L407)
 
 ### Optional Ollama refinement
 
-With `LYARR_OLLAMA_URL` set, the book is sent to your Ollama server in passages of about 5,000 characters. The model only labels numbered quotes; it never rewrites text. A name that does not occur in the book is discarded. If the server or model is unavailable, answers too slowly or with invalid JSON, the affected passages keep the offline guesses and the UI says so. After three failures in a row the rest of the book is not sent.
+With `LYARR_OLLAMA_URL` set, only unattributed quotes are numbered for Ollama to label, along with the known cast and up to three neighboring paragraphs on either side. Nearby quotes are grouped in passages of about 5,000 characters. The model never rewrites text or relabels attributed quotes. A name that does not occur in the book is discarded, and anything still unattributed uses the narrator's voice. If the server or model is unavailable, answers too slowly or with invalid JSON, the UI says so. After three failures in a row no further passages are sent.
 
 Sources: [src/lyarr/ollama.py:17-59](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/ollama.py#L17-L59), [src/lyarr/ollama.py:102-165](https://github.com/Gaskin-Robbins/Lyarr/blob/132b185a014efa3ebe308a4a2d767623b1643a0c/src/lyarr/ollama.py#L102-L165)
 

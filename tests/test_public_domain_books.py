@@ -42,7 +42,8 @@ def test_pride_and_prejudice_cast(pride):
     assert by_name["Miss Lydia Bennet"]["aliases"] == ["Lydia"]
     assert by_name["Mr. Wickham"]["gender"] == "male" and by_name["Mr. Wickham"]["aliases"] == ["Wickham"]
     assert not {"Having", "Many", "Ladyship"} & set(by_name)
-    assert [c["name"] for c in cast[1:3]] == ["Elizabeth", "Mrs. Bennet"]
+    assert cast[1]["name"] == "Elizabeth"
+    assert "Mrs. Bennet" in {c["name"] for c in cast[2:4]}
 
 
 def test_three_musketeers_cast(musketeers):

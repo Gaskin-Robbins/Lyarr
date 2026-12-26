@@ -41,6 +41,16 @@ def small_book():
     return split_book([Chapter(1, "One", ["Ann waited by Tom. None came.", "“Hello.”"])])
 
 
+@pytest.fixture
+def needs_attribution(monkeypatch):
+    def load_with_unattributed_quote(source):
+        book = load_book(source)
+        book.chapters.append(Chapter(book.chapters[-1].idx + 1, "Extra", ["“Anyone there?”"]))
+        return book
+
+    monkeypatch.setattr("lyarr.projects.load_book", load_with_unattributed_quote)
+
+
 @pytest.mark.parametrize("tags", [[], "ok", {"models": None}, {"models": ["qwen3:8b"]}, {"models": [{}]}])
 def test_malformed_model_list_falls_back(monkeypatch, tags):
     fake_ollama(monkeypatch, tags=tags)
@@ -83,6 +93,7 @@ def test_non_string_speaker_is_ignored(monkeypatch, speaker):
 
 
 @pytest.mark.parametrize("error", [requests.ReadTimeout, requests.ConnectionError])
+@pytest.mark.usefixtures("needs_attribution")
 def test_failed_attribution_is_reported_as_offline(monkeypatch, settings, error):
     def post(*a, **k):
         raise error
@@ -93,12 +104,14 @@ def test_failed_attribution_is_reported_as_offline(monkeypatch, settings, error)
     assert result["method"] == "offline" and result["notice"]
 
 
+@pytest.mark.usefixtures("needs_attribution")
 def test_successful_attribution_is_reported_as_ollama(monkeypatch, settings):
     fake_ollama(monkeypatch, '{"quotes": [], "characters": []}')
     settings = Settings(settings.library, settings.output, settings.data, ollama_url="http://x")
     assert analyze(SAMPLE, settings, True)["method"] == "Ollama (qwen3:8b)"
 
 
+@pytest.mark.usefixtures("needs_attribution")
 def test_slow_ollama_timeout_is_configurable(monkeypatch, tmp_path):
     seen = []
 
