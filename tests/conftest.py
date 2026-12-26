@@ -10,9 +10,10 @@ SAMPLE = Path(__file__).parent.parent / "examples" / "sample.epub"
 
 
 @pytest.fixture
-def fake_piper(monkeypatch):
+def fake_piper(monkeypatch, request):
     """Replace model download and inference with a short real WAV; records (voice, text)."""
     calls = []
+    seconds = getattr(request, "param", 0.1)
 
     def speak(self, text, voice, speed, output):
         calls.append((voice, text))
@@ -20,7 +21,7 @@ def fake_piper(monkeypatch):
             wav.setnchannels(1)
             wav.setsampwidth(2)
             wav.setframerate(SAMPLE_RATE)
-            wav.writeframes(b"\0\0" * (SAMPLE_RATE // 10))
+            wav.writeframes(b"\0\0" * int(SAMPLE_RATE * seconds))
 
     monkeypatch.setattr(PiperSynth, "speak", speak)
     return calls
