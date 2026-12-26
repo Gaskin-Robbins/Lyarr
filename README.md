@@ -95,6 +95,9 @@ uv run ruff check .
 
 The tests use a fake synthesizer and a fake Ollama, so they need only `ffmpeg`. `LYARR_DOCKER_TEST=1 uv run pytest tests/test_docker.py` also builds the image and runs the Compose example; it needs Docker and downloads a voice from Hugging Face. `examples/make_sample_epub.py` regenerates the sample book. To also test against two full novels, download the [public-domain test books](THIRD_PARTY_NOTICES.md#public-domain-test-books) into one folder and run `LYARR_TEST_BOOKS=<folder> uv run pytest tests/test_public_domain_books.py`.
 
+To include the browser tests, run `uv run --with playwright pytest` with Chrome or Chromium on your PATH.
+Set `LYARR_TEST_CHROME` if the browser is installed at a different path.
+
 ## License
 
 Lyarr's own source code is released under the [MIT License](LICENSE). Its dependencies keep their own licenses, and some are copyleft (EbookLib is AGPL-3.0-or-later, piper-tts is GPL-3.0-or-later), so read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) before you redistribute an install or a container image.

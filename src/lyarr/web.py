@@ -3,12 +3,14 @@ import os
 import shutil
 import tempfile
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .book import book_identity
 from .compile import safe_name
 from .config import Settings
 from .projects import Projects, project_id
@@ -17,6 +19,7 @@ from .voices import list_voices
 
 STATIC = Path(__file__).parent / "static"
 MAX_UPLOAD = 200 * 1024 * 1024
+Speed = Annotated[float, Field(ge=0.5, le=2)]
 
 
 class AnalyzeRequest(BaseModel):
@@ -24,22 +27,30 @@ class AnalyzeRequest(BaseModel):
     use_ollama: bool = True
 
 
-class CompileRequest(BaseModel):
+class VoicesRequest(BaseModel):
     voices: dict[str, str]
+
+
+class CompileRequest(VoicesRequest):
     chapters: list[int]
-    speed: float = Field(1.0, ge=0.5, le=2)
+    speed: Speed = 1.0
     format: str = Field("m4b", pattern="^(m4b|mp3)$")
 
 
 class PreviewRequest(BaseModel):
     voice: str
     text: str = Field(min_length=1, max_length=400)
-    speed: float = Field(1.0, ge=0.5, le=2)
+    speed: Speed = 1.0
     language: str = "en-US"
 
 
 def _public(state: dict) -> dict:
-    return {k: v for k, v in state.items() if k != "paragraphs"}
+    public = {k: v for k, v in state.items() if k not in ("paragraphs", "files")}
+    if state.get("output"):
+        files = state.get("files", [])
+        public["files"] = [name for name in files if (Path(state["output"]) / name).is_file()]
+        public["missing_files"] = len(files) - len(public["files"])
+    return public
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -53,10 +64,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     projects = Projects(settings)
     app = FastAPI(title="Lyarr")
 
+    def is_library_path(path: Path) -> bool:
+        return any(path.is_relative_to(root.resolve()) for root in (settings.library, uploads))
+
     def source_path(value: str) -> Path:
         """Only EPUBs inside the library or the upload folder may be opened."""
         path = (settings.library / value).resolve()
-        if not any(path.is_relative_to(root.resolve()) for root in (settings.library, uploads)):
+        if not is_library_path(path):
             raise HTTPException(400, "Path is outside the library")
         if path.suffix.lower() != ".epub" or not path.is_file():
             raise HTTPException(404, "EPUB not found")
@@ -71,6 +85,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def run(action, *args):
         try:
             return _public(action(*args))
+        except KeyError:
+            raise HTTPException(404, "Unknown book") from None
         except (RuntimeError, ValueError) as exc:
             raise HTTPException(409 if isinstance(exc, RuntimeError) else 400, str(exc)) from None
 
@@ -93,7 +109,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/library")
     def library():
-        status = {s["id"]: s["status"] for s in projects.all()}
+        statuses = {s["id"]: s["status"] for s in projects.all()}
         books = []
         for root in (settings.library, uploads):
             for path in sorted(root.rglob("*")):
@@ -101,11 +117,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 hidden = any(p.startswith(".") for p in relative.parts)
                 if path.suffix.lower() != ".epub" or hidden or not os.path.isfile(path):
                     continue
+                resolved = path.resolve()
+                if not is_library_path(resolved):
+                    continue
                 pid = project_id(path)
                 uploaded = root == uploads
+                title, author = book_identity(resolved)
                 books.append({"path": str(path) if uploaded else relative.as_posix(), "name": path.stem, "id": pid,
                               "folder": "Uploads" if uploaded else relative.parent.as_posix(),
-                              "status": status.get(pid, "")})
+                              "title": title, "author": author, "status": statuses.get(pid, ""),
+                              "uploaded": uploaded})
         return books
 
     @app.post("/api/projects")
@@ -129,6 +150,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/projects/{pid}")
     def project(pid: str):
         return _public(state_of(pid))
+
+    @app.patch("/api/projects/{pid}/voices")
+    def save_voices(pid: str, request: VoicesRequest):
+        return run(projects.save_voices, pid, request.voices)
+
+    @app.delete("/api/projects/{pid}", status_code=204)
+    def remove_upload(pid: str):
+        try:
+            projects.remove_upload(pid, uploads.resolve())
+        except KeyError:
+            raise HTTPException(404, "Unknown book") from None
+        except (RuntimeError, ValueError) as exc:
+            raise HTTPException(409 if isinstance(exc, RuntimeError) else 400, str(exc)) from None
+        return Response(status_code=204)
 
     @app.get("/api/projects")
     def all_projects():

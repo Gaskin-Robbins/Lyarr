@@ -2,11 +2,17 @@
 
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
+from xml.etree import ElementTree
+from zipfile import BadZipFile, ZipFile
+from zlib import error as ZlibError
 
 from audiobook_generator.book_parsers.base_book_parser import get_book_parser
 from audiobook_generator.config.general_config import GeneralConfig
 from bs4 import BeautifulSoup
+from ebooklib.exceptions import EpubException
+from lxml.etree import XMLSyntaxError
 
 COVER_MIMES = {
     "cover.jpg": "image/jpeg",
@@ -81,8 +87,46 @@ def _series(epub_book):
     return series, re.sub(r"\.0+$", "", index)
 
 
+@lru_cache(maxsize=2048)
+def _read_identity(path: Path, modified: int, size: int) -> tuple[str, str]:
+    try:
+        with ZipFile(path) as epub:
+            def xml(name):
+                with epub.open(name) as member:
+                    data = member.read(1024 * 1024 + 1)
+                if len(data) > 1024 * 1024:
+                    raise ValueError("EPUB metadata is too large")
+                return ElementTree.fromstring(data)
+
+            container = xml("META-INF/container.xml")
+            rootfile = container.find(".//{*}rootfile")
+            if rootfile is not None:
+                package = xml(rootfile.attrib["full-path"])
+                metadata = package.find("{*}metadata")
+                if metadata is not None:
+                    dc = "{http://purl.org/dc/elements/1.1/}"
+                    return tuple((metadata.findtext(dc + field) or "").strip() for field in ("title", "creator"))
+    except (OSError, BadZipFile, KeyError, ValueError, RuntimeError, EOFError, ZlibError, ElementTree.ParseError):
+        pass
+    return "", ""
+
+
+def book_identity(path: Path) -> tuple[str, str]:
+    try:
+        stat = path.stat()
+    except OSError:
+        return "", ""
+    return _read_identity(path, stat.st_mtime_ns, stat.st_size)
+
+
 def load_book(path: Path | str) -> Book:
-    path = Path(path)
+    try:
+        return _load_book(Path(path))
+    except (EpubException, BadZipFile, XMLSyntaxError) as exc:
+        raise ValueError("Could not read this EPUB. The file may be damaged; try another copy.") from exc
+
+
+def _load_book(path: Path) -> Book:
     parser = get_book_parser(GeneralConfig(
         input_file=str(path), tts="piper", title_mode="auto", newline_mode="double", chapter_start=1,
         chapter_end=-1, footnote_mode="remove", remove_urls=True, remove_endnotes=False,

@@ -13,11 +13,11 @@ import requests
 
 from . import ollama
 from .book import load_book
-from .characters import split_book, summarize
+from .characters import NARRATOR, split_book, summarize
 from .compile import Cancelled, clear_stale_staging, compile_book
 from .config import Settings
 from .synth import PiperSynth
-from .voices import default_assignments, parse_voice
+from .voices import default_assignments, list_voices, parse_voice
 
 logger = logging.getLogger(__name__)
 
@@ -150,14 +150,44 @@ class Projects:
         return self._enqueue(project_id(source), ("analyze", use_ollama), source=str(source), name=source.stem,
                              output="", cast=None, paragraphs=None)
 
+    def save_voices(self, pid: str, voices: dict[str, str]) -> dict:
+        with self.lock:
+            state = self.get(pid)
+            if state["status"] in BUSY:
+                raise RuntimeError("This book is already being processed")
+            if not state.get("cast"):
+                raise RuntimeError("Analyze the book first")
+            if not voices:
+                return state
+            if voices.keys() - {character["id"] for character in state["cast"]}:
+                raise ValueError("Choose a voice for a character in this cast")
+            for voice in voices.values():
+                parse_voice(voice)
+            return self.update(pid, voices=state["voices"] | voices)
+
+    def remove_upload(self, pid: str, uploads: Path) -> None:
+        with self.lock:
+            state = self.get(pid)
+            source = Path(state["source"])
+            if source.parent != uploads:
+                raise ValueError("Only uploaded EPUBs can be removed here")
+            if state["status"] in BUSY:
+                raise RuntimeError("Wait for processing to finish before removing this upload")
+            source.unlink(missing_ok=True)
+            shutil.rmtree(self._path(pid).parent)
+            self.cancelled.discard(pid)
+
     def start_compile(self, pid: str, voices: dict, chapters: list[int], speed: float, audio_format: str) -> dict:
-        state = self.get(pid)
-        if not state.get("cast"):
-            raise RuntimeError("Analyze the book first")
-        voices = {**state["voices"], **voices}
-        for voice in voices.values():
-            parse_voice(voice)
-        return self._enqueue(pid, ("compile", chapters, speed, audio_format), voices=voices, output="")
+        if not chapters:
+            raise ValueError("Select at least one chapter.")
+        with self.lock:
+            state = self.get(pid)
+            if not state.get("cast"):
+                raise RuntimeError("Analyze the book first")
+            voices = {**state["voices"], **voices}
+            for voice in voices.values():
+                parse_voice(voice)
+            return self._enqueue(pid, ("compile", chapters, speed, audio_format), voices=voices, output="")
 
     def cancel(self, pid: str) -> None:
         with self.lock:
@@ -195,6 +225,12 @@ class Projects:
         state = self.update(pid, status="analyzing")
         result = analyze(Path(state["source"]), self.settings, use_ollama,
                          lambda *a: self._progress(pid, *a))
+        cast_ids = {c["id"] for c in result["cast"]} | {NARRATOR}
+        available = {voice["id"] for voice in list_voices(result["book"]["language"])}
+        result["voices"].update({
+            character_id: voice for character_id, voice in state.get("voices", {}).items()
+            if character_id in cast_ids and voice.partition("#")[0] in available
+        })
         self.update(pid, status="ready", message="Review the cast and choose voices", **result)
 
     def _compile(self, pid: str, chapters: list[int], speed: float, audio_format: str) -> None:
