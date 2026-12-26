@@ -14,7 +14,7 @@ import requests
 from . import ollama
 from .book import load_book
 from .characters import split_book, summarize
-from .compile import Cancelled, compile_book
+from .compile import STAGING, Cancelled, compile_book
 from .config import Settings
 from .synth import PiperSynth
 from .voices import default_assignments, parse_voice
@@ -35,11 +35,13 @@ def analyze(source: Path, settings: Settings, use_ollama: bool, progress=lambda 
     attributed, genders = split_book(book.chapters)
     notice, method = "", "offline"
     if use_ollama and settings.ollama_url:
+        answers = []
         notice = ollama.refine(
             attributed, genders, settings.ollama_url, settings.ollama_model,
             lambda done, total: progress(done, total, f"Ollama attribution, passage {done + 1}/{total}"),
+            timeout=settings.ollama_timeout, answered=lambda: answers.append(True),
         )
-        if "not reachable" not in notice and "not pulled" not in notice:
+        if answers:
             method = f"Ollama ({settings.ollama_model})"
     cast = summarize(attributed, genders)
     metadata = asdict(book)
@@ -54,6 +56,20 @@ def analyze(source: Path, settings: Settings, use_ollama: bool, progress=lambda 
         },
         "voices": default_assignments(cast, book.language),
     }
+
+
+def _read_state(path: Path) -> dict | None:
+    """None when the file is missing or was damaged, for example by a power cut."""
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except ValueError:
+        state = None
+    if isinstance(state, dict) and "id" in state and "status" in state:
+        return state
+    logger.warning("Ignoring damaged job state %s", path)
+    return None
 
 
 def trigger_scan(settings: Settings) -> str:
@@ -78,10 +94,13 @@ class Projects:
         self.lock = threading.RLock()
         self.queue: queue.Queue = queue.Queue()
         self.cancelled: set[str] = set()
+        # Left behind when the container is stopped during a compile.
+        shutil.rmtree(settings.output / STAGING, ignore_errors=True)
         for state in self.all():
             if state["status"] in BUSY:
                 self.update(state["id"], status="error", error="Interrupted by a restart. Run it again.")
-        threading.Thread(target=self._work, daemon=True).start()
+        self.worker = threading.Thread(target=self._work, daemon=True)
+        self.worker.start()
 
     def _path(self, pid: str) -> Path:
         if not pid.isalnum():
@@ -90,19 +109,19 @@ class Projects:
 
     def get(self, pid: str) -> dict:
         with self.lock:
-            path = self._path(pid)
-            if not path.is_file():
+            state = _read_state(self._path(pid))
+            if state is None:
                 raise KeyError(pid)
-            return json.loads(path.read_text(encoding="utf-8"))
+            return state
 
     def all(self) -> list[dict]:
         with self.lock:
-            return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(self.root.glob("*/state.json"))]
+            return [s for p in sorted(self.root.glob("*/state.json")) if (s := _read_state(p))]
 
     def update(self, pid: str, **changes) -> dict:
         with self.lock:
             path = self._path(pid)
-            state = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"id": pid}
+            state = _read_state(path) or {"id": pid}
             state.update(changes)
             path.parent.mkdir(parents=True, exist_ok=True)
             partial = path.with_suffix(".partial")
@@ -112,8 +131,8 @@ class Projects:
 
     def _enqueue(self, pid: str, job: tuple, **changes) -> dict:
         with self.lock:
-            path = self._path(pid)
-            if path.is_file() and self.get(pid)["status"] in BUSY:
+            current = _read_state(self._path(pid))
+            if current and current["status"] in BUSY:
                 raise RuntimeError("This book is already being processed")
             self.cancelled.discard(pid)
             state = self.update(pid, status="queued", error="", done=0, total=0, message="Waiting", **changes)
@@ -143,17 +162,23 @@ class Projects:
         while True:
             pid, kind, *args = self.queue.get()
             try:
-                if pid in self.cancelled:
-                    raise Cancelled
-                if kind == "analyze":
-                    self._analyze(pid, *args)
-                else:
-                    self._compile(pid, *args)
-            except Cancelled:
-                self.update(pid, status="cancelled", message="Cancelled")
-            except Exception as exc:
-                logger.exception("Job %s failed", kind)
-                self.update(pid, status="error", error=str(exc) or type(exc).__name__)
+                self._run(pid, kind, *args)
+            except Exception:
+                logger.exception("Could not record the outcome of job %s", kind)
+
+    def _run(self, pid: str, kind: str, *args) -> None:
+        try:
+            if pid in self.cancelled:
+                raise Cancelled
+            if kind == "analyze":
+                self._analyze(pid, *args)
+            else:
+                self._compile(pid, *args)
+        except Cancelled:
+            self.update(pid, status="cancelled", message="Cancelled")
+        except Exception as exc:
+            logger.exception("Job %s failed", kind)
+            self.update(pid, status="error", error=str(exc) or type(exc).__name__)
 
     def _progress(self, pid: str, done: int, total: int, message: str) -> None:
         if pid in self.cancelled:

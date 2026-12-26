@@ -19,6 +19,7 @@ from .synth import SAMPLE_RATE, PiperSynth
 from .voices import parse_voice, voice_label
 
 MARKER = ".lyarr.json"
+STAGING = ".lyarr-staging"
 AUDIO_SUFFIXES = {".m4b", ".m4a", ".mp3", ".flac", ".ogg", ".opus", ".aac"}
 _UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
 
@@ -131,7 +132,7 @@ def compile_book(
 
     target = book_folder(output_root, book)
     output_root.mkdir(parents=True, exist_ok=True)
-    staging_root = output_root / ".lyarr-staging"
+    staging_root = output_root / STAGING
     staging_root.mkdir(exist_ok=True)
     work = Path(tempfile.mkdtemp(dir=staging_root))
     try:

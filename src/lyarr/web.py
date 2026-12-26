@@ -1,3 +1,5 @@
+import contextlib
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -45,6 +47,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings.library.mkdir(parents=True, exist_ok=True)
     uploads = settings.data / "uploads"
     uploads.mkdir(parents=True, exist_ok=True)
+    # An unusable output folder is reported by /api/health instead of stopping the server.
+    with contextlib.suppress(OSError):
+        settings.output.mkdir(parents=True, exist_ok=True)
     projects = Projects(settings)
     app = FastAPI(title="Lyarr")
 
@@ -76,6 +81,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "ollama": {"enabled": bool(settings.ollama_url), "model": settings.ollama_model},
         }
 
+    @app.get("/api/health")
+    def health():
+        """Ollama is optional, so it does not affect health."""
+        if not projects.worker.is_alive():
+            raise HTTPException(503, "The job worker has stopped")
+        for folder in (settings.data, settings.output):
+            if not (folder.is_dir() and os.access(folder, os.W_OK | os.X_OK)):
+                raise HTTPException(503, f"{folder} is not a writable folder")
+        return {"ok": True}
+
     @app.get("/api/library")
     def library():
         status = {s["id"]: s["status"] for s in projects.all()}
@@ -84,7 +99,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for path in sorted(root.rglob("*")):
                 relative = path.relative_to(root)
                 hidden = any(p.startswith(".") for p in relative.parts)
-                if path.suffix.lower() != ".epub" or hidden or not path.is_file():
+                if path.suffix.lower() != ".epub" or hidden or not os.path.isfile(path):
                     continue
                 pid = project_id(path)
                 uploaded = root == uploads

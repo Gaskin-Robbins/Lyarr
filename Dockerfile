@@ -17,5 +17,6 @@ RUN pip install --no-cache-dir --no-deps . && rm -rf /app/build \
     && install -d -o lyarr -g lyarr /data /books /audiobooks
 USER lyarr
 EXPOSE 8756
-HEALTHCHECK CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8756/api/config', timeout=5)"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s \
+    CMD ["python", "-c", "import urllib.request as u; u.build_opener(u.ProxyHandler({})).open('http://127.0.0.1:8756/api/health', timeout=5)"]
 CMD ["lyarr", "serve", "--host", "0.0.0.0", "--port", "8756"]
