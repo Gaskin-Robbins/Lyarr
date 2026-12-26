@@ -107,6 +107,12 @@ def test_a_mention_is_not_a_direct_address():
     assert [p.speaker for p in paragraphs] == ["Ann", UNKNOWN, "Tom"]
 
 
+def test_a_name_in_a_list_is_not_a_direct_address():
+    for line in ["“I invited Bob, Tom, and Alice,” said Ann.", "“Pick Bob, Tom, Alice, or Jane,” said Ann."]:
+        paragraphs, _ = cast_of(line, "“Of course.”", "“I agree,” said Tom.")
+        assert [p.speaker for p in paragraphs] == ["Ann", UNKNOWN, "Tom"]
+
+
 def test_explicit_tag_takes_priority_over_direct_address():
     paragraphs, _ = cast_of("“Come here, Tom,” said Ann.", "“I will go first,” said Ann.", "“Fine,” said Tom.")
     assert [p.speaker for p in paragraphs] == ["Ann", "Ann", "Tom"]

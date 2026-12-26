@@ -79,6 +79,7 @@ _AFTER = re.compile(
 _BEFORE = re.compile(rf"(?P<name>{_NAME}|\bI|\b[Hh]e|\b[Ss]he)\s+(?:\w+ly\s+)?{_VERB}[^.!?]{{0,60}}[,:—]\s*$")
 _TAGGED = re.compile(rf"(?:\b(?P<a>{_NAME})\s+(?:\w+ly\s+)?{_VERB}|\b{_VERB}\s+(?P<b>{_NAME}))")
 _WRITTEN_INTRO = re.compile(r"\b(?:read|wrote|written) as follows\b", re.IGNORECASE)
+_LIST_TAIL = re.compile(rf"(?:,\s+{_PROPER})*,\s+(?:and|or)\b")
 
 
 @dataclass
@@ -259,7 +260,7 @@ class _Attributor:
             for match, name in self._mentions(text, self.address_pattern, self.tagged_names):
                 before, after = text[:match.start()].rstrip(), text[match.end():].lstrip()
                 if (
-                    (before.endswith(",") and (not after or after[0] in ",.!?"))
+                    (before.endswith(",") and (not after or after[0] in ",.!?") and not _LIST_TAIL.match(after))
                     or (before.lower() in ("", "dear", "my dear") and after.startswith(","))
                     or (not before and after in ("!", "?"))
                 ):
